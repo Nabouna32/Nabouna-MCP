@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
-- **Version :** 1.5
-- **Mis à jour le :** 2026-12-04 05:25:30 (Europe/Paris)
+- **Version :** 1.6
+- **Mis à jour le :** 2026-12-04 08:44:34 (Europe/Paris)
 
 ## Objectif
 
@@ -26,6 +26,8 @@ Construire un MCP personnel central, indépendant des applications qu'il adminis
 - [x] Ajouter un `workingDirectory` absolu aux commandes Git, PowerShell, npm, Deno, Wrangler, Supabase et Playwright ; résoudre les CLIs locales Wrangler, Supabase et Playwright.
 - [ ] Ajouter la gestion explicite des permissions et des profils d'exécution élevés, sans contournement UAC.
 - [ ] Ajouter les opérations Windows : logiciels, fonctionnalités, services, tâches planifiées, périphériques et diagnostics.
+- [ ] Étape logicielle en cours : inventaire du registre Windows, statut winget, liste des paquets, recherche et consultation des métadonnées (issue #3).
+- [ ] Ajouter l’installation, la mise à jour et la désinstallation avec identifiant exact, vérification des métadonnées et accord préalable pour tout téléchargement susceptible de dépasser 1 Go.
 - [ ] Ajouter un registre de machines, utilisateurs et appareils connectés.
 
 ## Reconstruction du poste
