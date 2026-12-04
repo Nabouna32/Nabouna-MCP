@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import path from "node:path";
 
 const workspace = process.cwd();
+const testAppData = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-test-appdata-"));
 const client = new Client({ name: "nabouna-mcp-integration-test", version: "1.0.0" });
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [path.resolve("scripts/nabouna-mcp.mjs")],
   cwd: workspace,
+  env: { ...process.env, APPDATA: testAppData },
 });
 
 const results = [];
@@ -43,7 +46,7 @@ try {
 
   const listedTools = await client.listTools();
   const expectedTools = [
-    "server_info", "list_files", "read_file", "write_file", "delete_file",
+    "server_info", "server_status", "server_restart", "server_refresh_tools", "server_autostart_status", "server_install_autostart", "server_remove_autostart", "workspace_list_roots", "workspace_add_root", "workspace_remove_root", "workspace_discover_drives", "list_files", "read_file", "write_file", "delete_file",
     "delete_path", "move_path", "create_directory", "search_files", "run_powershell",
     "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show",
     "git_command", "github_command", "run_command", "start_process", "list_processes",
@@ -63,8 +66,94 @@ try {
   record(`Découverte des ${expectedTools.length} outils MCP`);
 
   const serverInfo = await call("server_info");
-  assert.ok(serverInfo.content[0].text.includes('"version": "0.10.0"'));
+  assert.ok(serverInfo.content[0].text.includes('"version": "0.11.0"'));
   record("server_info");
+  const serverStatus = await call("server_status");
+  assert.equal(serverStatus.structuredContent.supervised, false);
+  await assert.rejects(call("server_restart", { reason: "Test sans superviseur" }), /n'est pas lancé par le superviseur/);
+  const refresh = await call("server_refresh_tools");
+  assert.equal(refresh.structuredContent.notified, true);
+  assert.equal(refresh.structuredContent.mechanism, "notifications/tools/list_changed");
+  record("statut du serveur, redémarrage protégé et notification officielle de rafraîchissement des outils");
+  await assert.rejects(call("server_install_autostart", { profile: "bad-profile;whoami" }), /Nom de profil tunnel invalide/);
+  const autostartStatus = await call("server_autostart_status");
+  assert.equal(typeof autostartStatus.structuredContent.installed, "boolean");
+
+  const discoveredDrives = await call("workspace_discover_drives");
+  assert.ok(discoveredDrives.structuredContent.discovered.includes("C:"));
+  await assert.rejects(call("read_file", { path: "C:relative-path" }), /deux-points sont interdits/);
+  await assert.rejects(call("read_file", { path: path.join(workspace, "package.json:stream") }), /flux de données alternatifs/);
+  const initialWorkspaces = await call("workspace_list_roots");
+  assert.ok(initialWorkspaces.structuredContent.roots.some((root) => root.name === "nabouna-mcp"));
+  const externalWorkspace = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-workspace-"));
+  await call("workspace_add_root", { name: "integration-root", path: externalWorkspace });
+  const externalFile = path.join(externalWorkspace, "outside.txt");
+  await call("write_file", { path: externalFile, content: "Fichier hors dépôt" });
+  assert.equal((await call("read_file", { path: externalFile })).structuredContent.content, "Fichier hors dépôt");
+  const gitInit = await call("git_command", { arguments: ["init"], workingDirectory: externalWorkspace });
+  assert.equal(gitInit.structuredContent.exitCode, 0);
+  const externalGitStatus = await call("git_status", { workingDirectory: externalWorkspace });
+  assert.equal(externalGitStatus.structuredContent.exitCode, 0);
+  const externalPowerShell = await call("run_powershell", { command: "(Get-Location).Path", workingDirectory: externalWorkspace });
+  assert.equal(externalPowerShell.structuredContent.exitCode, 0);
+  assert.ok(externalPowerShell.structuredContent.stdout.toLowerCase().includes(path.basename(externalWorkspace).toLowerCase()));
+  const externalNpm = await call("npm_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
+  assert.equal(externalNpm.structuredContent.exitCode, 0);
+  const externalWrangler = await call("wrangler_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
+  assert.equal(externalWrangler.structuredContent.exitCode, 0);
+  assert.equal(externalWrangler.structuredContent.cliSource, "nabouna-mcp");
+  const externalSupabase = await call("supabase_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
+  assert.equal(externalSupabase.structuredContent.exitCode, 0);
+  const externalPlaywright = await call("playwright_run", { arguments: ["--version"], workingDirectory: externalWorkspace });
+  assert.equal(externalPlaywright.structuredContent.exitCode, 0);
+  const localCliEntries = [
+    ["node_modules/wrangler/bin/wrangler.js", "LOCAL-WRANGLER"],
+    ["node_modules/supabase/dist/supabase.js", "LOCAL-SUPABASE"],
+    ["node_modules/@playwright/test/cli.js", "LOCAL-PLAYWRIGHT"],
+  ];
+  for (const [relativeEntry, output] of localCliEntries) {
+    const entry = path.join(externalWorkspace, relativeEntry);
+    await mkdir(path.dirname(entry), { recursive: true });
+    await writeFile(entry, 'console.log("' + output + '");\n', "utf8");
+  }
+  const localWrangler = await call("wrangler_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
+  assert.equal(localWrangler.structuredContent.cliSource, "project");
+  assert.ok(localWrangler.structuredContent.stdout.includes("LOCAL-WRANGLER"));
+  const localSupabase = await call("supabase_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
+  assert.equal(localSupabase.structuredContent.cliSource, "project");
+  assert.ok(localSupabase.structuredContent.stdout.includes("LOCAL-SUPABASE"));
+  const localPlaywright = await call("playwright_run", { arguments: ["--version"], workingDirectory: externalWorkspace });
+  assert.equal(localPlaywright.structuredContent.cliSource, "project");
+  assert.ok(localPlaywright.structuredContent.stdout.includes("LOCAL-PLAYWRIGHT"));
+
+  record("Git, PowerShell, npm, Wrangler, Supabase et Playwright dans un projet externe");
+
+  const externalImagePath = path.join(externalWorkspace, "tiny.png");
+  await writeFile(externalImagePath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r9sAAAAASUVORK5CYII=", "base64"));
+  const externalImage = await call("read_image", { path: externalImagePath });
+  assert.equal(externalImage.content[0].type, "image");
+  assert.equal(externalImage.content[0].mimeType, "image/png");
+  const externalListing = await call("list_files", { path: externalWorkspace, maxDepth: 1 });
+  assert.ok(externalListing.content[0].text.includes("outside.txt"));
+  const privateDirectory = path.join(externalWorkspace, ".ssh");
+  await mkdir(privateDirectory);
+  const privateFile = path.join(privateDirectory, "config");
+  await writeFile(privateFile, "private test data", "utf8");
+  await assert.rejects(call("workspace_add_root", { name: "ssh-root", path: privateDirectory }), /données sensibles/);
+  await assert.rejects(call("read_file", { path: privateFile }), /protégé/);
+  await call("workspace_remove_root", { name: "integration-root" });
+  const remainingWorkspaces = await call("workspace_list_roots");
+  assert.ok(!remainingWorkspaces.structuredContent.roots.some((root) => root.name === "integration-root"));
+  await rm(externalWorkspace, { recursive: true, force: false });
+
+  const revocationWorkspace = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-revocation-"));
+  const revocationFile = path.join(revocationWorkspace, "outside.txt");
+  await writeFile(revocationFile, "revocation test", "utf8");
+  await call("workspace_remove_root", { name: "system" });
+  await assert.rejects(call("read_file", { path: revocationFile }), /aucun espace de travail autorisé/);
+  await call("workspace_add_root", { name: "system", path: path.parse(workspace).root });
+  await rm(revocationWorkspace, { recursive: true, force: false });
+  record("espaces de travail persistants, chemins absolus multi-racines et révocation");
 
   await call("list_files", { path: "scripts", maxDepth: 1 });
   record("list_files");
@@ -338,4 +427,5 @@ export async function registerTools(server, context) {
     await client.callTool({ name: "stop_process", arguments: { id: processId } });
   }
   await client.close();
+  await rm(testAppData, { recursive: true, force: true });
 }

@@ -10,9 +10,12 @@ import { fileURLToPath } from "node:url";
 import * as z from "zod/v4";
 import { registerTools as registerFileEditingTools } from "./nabouna-mcp-tools/file-editing.mjs";
 import { registerTools as registerToolManagerTools } from "./nabouna-mcp-tools/tool-manager.mjs";
+import { createWorkspaceRegistry } from "./workspace-registry.mjs";
+import { readSupervisorStatus, requestRestart } from "./restart-control.mjs";
 
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = await realpath(path.resolve(SCRIPT_DIRECTORY, ".."));
+const workspaceRegistry = await createWorkspaceRegistry(WORKSPACE_ROOT);
 
 const EXCLUDED_DIRECTORIES = new Set([
   ".git",
@@ -20,9 +23,15 @@ const EXCLUDED_DIRECTORIES = new Set([
   ".next",
   ".vercel",
   ".wrangler",
+  ".ssh",
+  ".gnupg",
+  ".aws",
+  ".azure",
+  ".kube",
+  ".docker",
+  "github cli",
   "coverage",
   "playwright-report",
-  "test-results",
 ]);
 
 const PROCESS_LOG_DIRECTORY = path.join(tmpdir(), "nabouna-mcp-processes");
@@ -30,20 +39,22 @@ const GITHUB_CLI_EXECUTABLE = path.join(process.env.ProgramFiles ?? "C:\\Program
 const DENO_EXECUTABLE = "deno";
 const NPM_CLI_PATH = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
 const processSessions = new Map();
-const BUILTIN_TOOL_NAMES = ["server_info", "list_files", "read_file", "write_file", "delete_file", "delete_path", "move_path", "create_directory", "search_files", "run_powershell", "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show", "git_command", "github_command", "run_command", "start_process", "list_processes", "read_process_output", "stop_process", "forget_process", "npm_command", "wrangler_command", "deno_command", "supabase_command", "playwright_run", "read_image", "read_file_range", "replace_in_file", "apply_patch", "checkpoint_create", "checkpoint_seal", "checkpoint_restore", "checkpoint_redo", "checkpoint_list", "tool_create", "tool_update", "tool_reload", "tool_remove", "tool_list"];
+const BUILTIN_TOOL_NAMES = ["server_info", "server_status", "server_restart", "server_refresh_tools", "server_autostart_status", "server_install_autostart", "server_remove_autostart", "workspace_list_roots", "workspace_add_root", "workspace_remove_root", "workspace_discover_drives", "list_files", "read_file", "write_file", "delete_file", "delete_path", "move_path", "create_directory", "search_files", "run_powershell", "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show", "git_command", "github_command", "run_command", "start_process", "list_processes", "read_process_output", "stop_process", "forget_process", "npm_command", "wrangler_command", "deno_command", "supabase_command", "playwright_run", "read_image", "read_file_range", "replace_in_file", "apply_patch", "checkpoint_create", "checkpoint_seal", "checkpoint_restore", "checkpoint_redo", "checkpoint_list", "tool_create", "tool_update", "tool_reload", "tool_remove", "tool_list"];
 const EXTENSION_TOOL_NAMES = ["run_diagnostic", "browser_list_devices", "browser_open", "browser_navigate", "browser_new_tab", "browser_list_tabs", "browser_select_tab", "browser_click", "browser_fill", "browser_select", "browser_press", "browser_hover", "browser_wait", "browser_evaluate", "browser_snapshot", "browser_screenshot", "browser_console", "browser_network", "browser_reload", "browser_back", "browser_forward", "browser_set_viewport", "browser_upload", "browser_downloads", "browser_accessibility_audit", "browser_performance", "browser_close"];
 
 await mkdir(PROCESS_LOG_DIRECTORY, { recursive: true });
 
 function isInsideWorkspace(candidate) {
-  const relative = path.relative(WORKSPACE_ROOT, candidate);
-
-  return relative === "" ||
-    (!relative.startsWith(`..${path.sep}`) &&
-      relative !== ".." &&
-      !path.isAbsolute(relative));
+  return workspaceRegistry.contains(candidate);
 }
 
+function getWorkspaceRoot(candidate) {
+  return workspaceRegistry.rootFor(candidate).path;
+}
+
+function formatWorkspacePath(candidate) {
+  return workspaceRegistry.format(candidate);
+}
 function isSensitivePath(relativePath) {
   const segments = relativePath.split(/[\\/]/);
   const lastSegment = segments.at(-1);
@@ -53,6 +64,23 @@ function isSensitivePath(relativePath) {
     return true;
   }
 
+  const normalizedPath = segments.join("/").toLowerCase();
+  const protectedPathFragments = [
+    "/appdata/roaming/microsoft/credentials/",
+    "/appdata/roaming/microsoft/protect/",
+    "/appdata/local/microsoft/credentials/",
+    "/appdata/local/google/chrome/user data/",
+    "/appdata/local/microsoft/edge/user data/",
+    "/appdata/roaming/github cli/",
+    "/appdata/roaming/gcloud/",
+    "/programdata/microsoft/crypto/rsa/machinekeys/",
+    "/programdata/microsoft/crypto/keys/",
+    "/programdata/microsoft/vault/",
+    "/windows/system32/config/",
+    "/.config/gh/",
+    "/.config/gcloud/",
+  ];
+  if (protectedPathFragments.some((fragment) => normalizedPath.includes(fragment))) return true;
   if (segments.some((segment) => /^\.env(?:\.|$)/i.test(segment))) {
     return true;
   }
@@ -60,6 +88,9 @@ function isSensitivePath(relativePath) {
   if (
     filename === ".npmrc" ||
     filename === ".git-credentials" ||
+    filename === "hosts.yml" ||
+    filename === "hosts.yaml" ||
+    filename.endsWith(".kdbx") ||
     filename === "id_rsa" ||
     filename === "id_ed25519" ||
     /^credentials(?:\.|$)/i.test(filename) ||
@@ -73,49 +104,41 @@ function isSensitivePath(relativePath) {
 }
 
 function resolveWorkspacePath(relativePath) {
-  if (
-    typeof relativePath !== "string" ||
-    relativePath.length === 0 ||
-    relativePath.includes("\0") ||
-    relativePath.includes(":") ||
-    path.isAbsolute(relativePath) ||
-    /^[a-zA-Z]:/.test(relativePath)
-  ) {
-    throw new Error("Chemin relatif au dépôt invalide.");
-  }
-
-  const segments = relativePath.split(/[\\/]/);
-
-  if (segments.some((segment) => segment === "..")) {
-    throw new Error("Les chemins contenant '..' sont interdits.");
-  }
-
-  const candidate = path.resolve(WORKSPACE_ROOT, relativePath);
-
-  if (!isInsideWorkspace(candidate)) {
-    throw new Error("Le chemin sort du dépôt Nabouna.");
-  }
-
-  if (isSensitivePath(path.relative(WORKSPACE_ROOT, candidate))) {
+  const candidate = workspaceRegistry.resolve(relativePath);
+  const root = getWorkspaceRoot(candidate);
+  if (isSensitivePath(path.relative(root, candidate))) {
     throw new Error("Ce chemin est protégé et ne peut pas être consulté.");
   }
-
   return candidate;
 }
 
 async function resolveExistingPath(relativePath) {
   const candidate = resolveWorkspacePath(relativePath);
   const canonicalPath = await realpath(candidate);
-
-  if (!isInsideWorkspace(canonicalPath)) {
-    throw new Error("Le chemin réel sort du dépôt Nabouna.");
-  }
-
-  if (isSensitivePath(path.relative(WORKSPACE_ROOT, canonicalPath))) {
+  const root = getWorkspaceRoot(canonicalPath);
+  if (isSensitivePath(path.relative(root, canonicalPath))) {
     throw new Error("La cible réelle est protégée.");
   }
-
   return canonicalPath;
+}
+
+async function resolveNodePackageEntry(workingDirectory, packageName, entrySegments, bundledEntry) {
+  let current = workingDirectory;
+  while (true) {
+    const candidate = path.join(current, "node_modules", ...packageName.split("/"), ...entrySegments);
+    try {
+      const info = await stat(candidate);
+      if (info.isFile()) return { path: candidate, source: "project" };
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  const bundledInfo = await stat(bundledEntry);
+  if (!bundledInfo.isFile()) throw new Error("Entrée du paquet " + packageName + " introuvable dans le projet et dans Nabouna-MCP.");
+  return { path: bundledEntry, source: "nabouna-mcp" };
 }
 
 function textResult(value) {
@@ -184,7 +207,7 @@ async function runExecutable(executable, args, { timeoutMs = 0, cwd = WORKSPACE_
 
 const server = new McpServer({
   name: "nabouna-mcp",
-  version: "0.10.0",
+  version: "0.11.0",
 });
 
 const registerTool = server.registerTool.bind(server);
@@ -204,17 +227,124 @@ server.registerTool = (name, config, handler) => registerTool(name, config, asyn
 server.registerTool(
   "server_info",
   {
-    description: "Informations sur le serveur MCP local et son dépôt Nabouna.",
+    description: "Informations sur le serveur MCP local, ses espaces de travail et son superviseur.",
     inputSchema: z.object({}),
   },
   async () => textResult({
     name: "nabouna-mcp",
-    version: "0.10.0",
+    version: "0.11.0",
     workspace: WORKSPACE_ROOT,
+    workspaces: workspaceRegistry.list(),
     capabilities: [...BUILTIN_TOOL_NAMES, ...EXTENSION_TOOL_NAMES],
     access: "full-local-command-execution",
   }),
 );
+
+server.registerTool("server_status", {
+  description: "État du processus MCP, du superviseur de tunnel, des espaces de travail et de la disponibilité du redémarrage automatique.",
+  inputSchema: z.object({}),
+}, async () => {
+  const supervisor = await readSupervisorStatus();
+  let supervisorRunning = false;
+  if (supervisor?.running === true) {
+    try {
+      process.kill(supervisor.pid, 0);
+      supervisorRunning = true;
+    } catch (error) {
+      if (error.code === "EPERM" || error.code === "EACCES") supervisorRunning = true;
+    }
+  }
+  return structuredTextResult({
+    pid: process.pid,
+    parentPid: process.ppid,
+    supervised: process.env.NABOUNA_MCP_SUPERVISED === "1",
+    supervisor: supervisor === null ? null : { ...supervisor, running: supervisorRunning, stale: !supervisorRunning },
+    workspaces: workspaceRegistry.list(),
+  });
+});
+
+server.registerTool("server_restart", {
+  description: "Demande au superviseur Windows de redémarrer le tunnel et le serveur MCP après avoir renvoyé la réponse. Le superviseur relance automatiquement le tunnel et reconnecte le serveur.",
+  inputSchema: z.object({ reason: z.string().default("Redémarrage demandé par ChatGPT") }),
+}, async ({ reason }) => structuredTextResult(await requestRestart(reason)));
+
+server.registerTool("server_autostart_status", {
+  description: "Vérifie si le superviseur Nabouna-MCP est configuré pour démarrer à l'ouverture de session Windows.",
+  inputSchema: z.object({}),
+}, async () => {
+  const result = await runExecutable("schtasks.exe", ["/Query", "/TN", "Nabouna-MCP", "/FO", "LIST"], { cwd: WORKSPACE_ROOT });
+  return structuredTextResult({ installed: result.exitCode === 0, details: result.exitCode === 0 ? result.stdout : result.stderr });
+});
+
+server.registerTool("server_install_autostart", {
+  description: "Installe une tâche Windows à l'ouverture de session pour démarrer le tunnel Nabouna-MCP et son superviseur en arrière-plan.",
+  inputSchema: z.object({ profile: z.string().default("nabouna-mcp") }),
+}, async ({ profile }) => {
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/i.test(profile)) throw new Error("Nom de profil tunnel invalide.");
+  const profilePath = path.join(process.env.APPDATA ?? "", "tunnel-client", `${profile}.yaml`);
+  await stat(profilePath);
+  const scriptPath = path.join(SCRIPT_DIRECTORY, "start-nabouna-tunnel.ps1");
+  const action = `pwsh.exe -NoLogo -NoProfile -WindowStyle Hidden -File "${scriptPath}" -Profile "${profile}"`;
+  const result = await runExecutable("schtasks.exe", ["/Create", "/SC", "ONLOGON", "/TN", "Nabouna-MCP", "/TR", action, "/F", "/RL", "LIMITED"], { cwd: WORKSPACE_ROOT });
+  if (result.exitCode !== 0) throw new Error(`Installation du démarrage automatique impossible : ${result.stderr}`);
+  return structuredTextResult({ installed: true, task: "Nabouna-MCP", trigger: "ONLOGON", action, output: result.stdout });
+});
+
+server.registerTool("server_remove_autostart", {
+  description: "Supprime la tâche de démarrage automatique Nabouna-MCP sans désinstaller le serveur ni supprimer ses fichiers.",
+  inputSchema: z.object({}),
+}, async () => {
+  const result = await runExecutable("schtasks.exe", ["/Delete", "/TN", "Nabouna-MCP", "/F"], { cwd: WORKSPACE_ROOT });
+  if (result.exitCode !== 0) throw new Error(`Suppression de la tâche automatique impossible : ${result.stderr}`);
+  return structuredTextResult({ removed: true, output: result.stdout });
+});
+server.registerTool("server_refresh_tools", {
+  description: "Envoie au client MCP la notification officielle tools/list_changed afin qu'il actualise son inventaire d'outils sans redémarrage du serveur.",
+  inputSchema: z.object({}),
+}, async () => {
+  await server.sendToolListChanged();
+  return structuredTextResult({ notified: true, mechanism: "notifications/tools/list_changed" });
+});
+server.registerTool("workspace_list_roots", {
+  description: "Liste les espaces de travail autorisés, leurs chemins et l'espace utilisé par défaut pour les chemins relatifs.",
+  inputSchema: z.object({}),
+}, async () => structuredTextResult(workspaceRegistry.list()));
+
+server.registerTool("workspace_add_root", {
+  description: "Autorise un dossier absolu supplémentaire comme espace de travail. Permet de gérer plusieurs projets, disques et dossiers Windows avec les permissions du compte courant.",
+  inputSchema: z.object({ name: z.string().min(2), path: z.string().min(3) }),
+}, async ({ name, path: requestedPath }) => {
+  const canonicalPath = await realpath(requestedPath);
+  if (isSensitivePath(path.relative(path.parse(canonicalPath).root, canonicalPath))) {
+    throw new Error("Un dossier contenant des identifiants ou des données sensibles ne peut pas être enregistré comme racine.");
+  }
+  return structuredTextResult(await workspaceRegistry.add(name, canonicalPath));
+});
+
+server.registerTool("workspace_discover_drives", {
+  description: "Découvre les volumes Windows fixes disponibles et les enregistre comme espaces de travail. Les volumes amovibles et réseau restent à ajouter explicitement.",
+  inputSchema: z.object({}),
+}, async () => {
+  const result = await runExecutable("powershell.exe", ["-NoLogo", "-NoProfile", "-Command", "$drives = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { $_.DeviceID }); ConvertTo-Json -InputObject $drives -Compress"], { cwd: WORKSPACE_ROOT });
+  if (result.exitCode !== 0) throw new Error(`Découverte des disques Windows impossible : ${result.stderr}`);
+  const drives = JSON.parse(result.stdout.trim());
+  if (!Array.isArray(drives)) throw new Error("La découverte des disques Windows a renvoyé un format inattendu.");
+  const added = [];
+  for (const drive of drives) {
+    if (typeof drive !== "string" || !/^[A-Z]:$/i.test(drive)) continue;
+    const drivePath = `${drive}\\`;
+    const current = workspaceRegistry.list();
+    if (current.roots.some((root) => root.path.toLowerCase() === path.resolve(drivePath).toLowerCase())) continue;
+    const name = `drive-${drive[0].toLowerCase()}`;
+    if (current.roots.some((root) => root.name === name)) continue;
+    added.push(await workspaceRegistry.add(name, drivePath));
+  }
+  return structuredTextResult({ discovered: drives, added, workspaces: workspaceRegistry.list() });
+});
+server.registerTool("workspace_remove_root", {
+  description: "Retire un espace de travail de la configuration MCP sans supprimer ses fichiers.",
+  inputSchema: z.object({ name: z.string().min(2) }),
+}, async ({ name }) => structuredTextResult(await workspaceRegistry.remove(name)));
 
 server.registerTool(
   "list_files",
@@ -240,7 +370,7 @@ server.registerTool(
 
       for (const entry of entries) {
         const absolutePath = path.join(currentDirectory, entry.name);
-        const relative = path.relative(WORKSPACE_ROOT, absolutePath);
+        const relative = path.relative(getWorkspaceRoot(directory), absolutePath);
 
         if (isSensitivePath(relative) || entry.isSymbolicLink()) {
           continue;
@@ -254,7 +384,7 @@ server.registerTool(
         }
 
         if (entry.isFile()) {
-          files.push(relative.replaceAll(path.sep, "/"));
+          files.push(formatWorkspacePath(absolutePath));
         }
       }
     }
@@ -262,7 +392,7 @@ server.registerTool(
     await walk(directory, 0);
 
     return textResult({
-      directory: path.relative(WORKSPACE_ROOT, directory) || ".",
+      directory: formatWorkspacePath(directory),
       count: files.length,
       files,
     });
@@ -272,7 +402,7 @@ server.registerTool(
 server.registerTool(
   "read_file",
   {
-    description: "Lit un fichier texte non sensible du dépôt Nabouna.",
+    description: "Lit un fichier texte non sensible dans un espace de travail autorisé.",
     inputSchema: z.object({
       path: z.string().min(1),
     }),
@@ -297,7 +427,7 @@ server.registerTool(
     }
 
     return structuredTextResult({
-      path: path.relative(WORKSPACE_ROOT, filePath).replaceAll(path.sep, "/"),
+      path: formatWorkspacePath(filePath),
       size: info.size,
       content,
     });
@@ -307,7 +437,7 @@ server.registerTool(
 server.registerTool(
   "write_file",
   {
-    description: "Crée ou modifie un fichier texte non sensible du dépôt Nabouna.",
+    description: "Crée ou modifie un fichier texte non sensible dans un espace de travail autorisé.",
     inputSchema: z.object({
       path: z.string().min(1),
       content: z.string(),
@@ -320,9 +450,10 @@ server.registerTool(
   },
   async ({ path: relativePath, content }) => {
     const filePath = resolveWorkspacePath(relativePath);
-    const relative = path.relative(WORKSPACE_ROOT, filePath);
+    const root = getWorkspaceRoot(filePath);
+    const relative = path.relative(root, filePath);
     const segments = relative.split(path.sep);
-    let current = WORKSPACE_ROOT;
+    let current = root;
 
     for (const segment of segments.slice(0, -1)) {
       current = path.join(current, segment);
@@ -363,7 +494,7 @@ server.registerTool(
 server.registerTool(
   "delete_file",
   {
-    description: "Supprime un fichier ordinaire non sensible du dépôt Nabouna.",
+    description: "Supprime un fichier ordinaire non sensible dans un espace de travail autorisé.",
     inputSchema: z.object({
       path: z.string().min(1),
     }),
@@ -375,9 +506,10 @@ server.registerTool(
   },
   async ({ path: relativePath }) => {
     const filePath = resolveWorkspacePath(relativePath);
-    const relative = path.relative(WORKSPACE_ROOT, filePath);
+    const root = getWorkspaceRoot(filePath);
+    const relative = path.relative(root, filePath);
     const segments = relative.split(path.sep);
-    let current = WORKSPACE_ROOT;
+    let current = root;
 
     for (const segment of segments.slice(0, -1)) {
       current = path.join(current, segment);
@@ -397,7 +529,7 @@ server.registerTool(
     await unlink(filePath);
 
     return structuredTextResult({
-      path: relative.replaceAll(path.sep, "/"),
+      path: formatWorkspacePath(filePath),
       size: info.size,
       deleted: true,
     });
@@ -407,7 +539,7 @@ server.registerTool(
 server.registerTool(
   "delete_path",
   {
-    description: "Supprime un fichier ou un dossier ordinaire du dépôt Nabouna, avec son contenu.",
+    description: "Supprime un fichier ou un dossier ordinaire d'un espace de travail autorisé, avec son contenu.",
     inputSchema: z.object({
       path: z.string().min(1),
     }),
@@ -419,10 +551,11 @@ server.registerTool(
   },
   async ({ path: relativePath }) => {
     const targetPath = resolveWorkspacePath(relativePath);
-    const relative = path.relative(WORKSPACE_ROOT, targetPath);
+    const root = getWorkspaceRoot(targetPath);
+    const relative = path.relative(root, targetPath);
 
     if (relative === "") {
-      throw new Error("La racine du dépôt ne peut pas être supprimée.");
+      throw new Error("La racine d’un espace de travail ne peut pas être supprimée.");
     }
 
     async function validateTree(candidate) {
@@ -437,7 +570,7 @@ server.registerTool(
 
         for (const entry of entries) {
           const childPath = path.join(candidate, entry.name);
-          const childRelative = path.relative(WORKSPACE_ROOT, childPath);
+          const childRelative = path.relative(root, childPath);
 
           if (isSensitivePath(childRelative)) {
             throw new Error("Le dossier contient un chemin protégé ; aucune suppression effectuée.");
@@ -463,7 +596,7 @@ server.registerTool(
     });
 
     return structuredTextResult({
-      path: relative.replaceAll(path.sep, "/"),
+      path: formatWorkspacePath(targetPath),
       type,
       deleted: true,
     });
@@ -473,7 +606,7 @@ server.registerTool(
 server.registerTool(
   "move_path",
   {
-    description: "Déplace ou renomme un fichier ou un dossier dans le dépôt Nabouna.",
+    description: "Déplace ou renomme un fichier ou un dossier dans un même espace de travail autorisé.",
     inputSchema: z.object({
       source: z.string().min(1),
       destination: z.string().min(1),
@@ -488,16 +621,19 @@ server.registerTool(
   async ({ source: sourceRelative, destination: destinationRelative }) => {
     const sourcePath = resolveWorkspacePath(sourceRelative);
     const destinationPath = resolveWorkspacePath(destinationRelative);
-    const sourceName = path.relative(WORKSPACE_ROOT, sourcePath);
-    const destinationName = path.relative(WORKSPACE_ROOT, destinationPath);
+    const sourceRoot = getWorkspaceRoot(sourcePath);
+    const destinationRoot = getWorkspaceRoot(destinationPath);
+    if (sourceRoot !== destinationRoot) throw new Error("Un déplacement entre deux espaces distincts est refusé ; utilise une copie explicite.");
+    const sourceName = path.relative(sourceRoot, sourcePath);
+    const destinationName = path.relative(sourceRoot, destinationPath);
 
     if (sourceName === "" || destinationName === "") {
-      throw new Error("La racine du dépôt ne peut pas être déplacée ni remplacée.");
+      throw new Error("La racine d'un espace de travail ne peut pas être déplacée ni remplacée.");
     }
 
     async function validateParents(candidate) {
-      const segments = path.relative(WORKSPACE_ROOT, path.dirname(candidate)).split(path.sep);
-      let current = WORKSPACE_ROOT;
+      const segments = path.relative(sourceRoot, path.dirname(candidate)).split(path.sep);
+      let current = sourceRoot;
 
       for (const segment of segments) {
         if (!segment || segment === ".") continue;
@@ -514,7 +650,7 @@ server.registerTool(
     await validateParents(destinationPath);
 
     async function validateTree(candidate) {
-      const relative = path.relative(WORKSPACE_ROOT, candidate);
+      const relative = path.relative(sourceRoot, candidate);
 
       if (isSensitivePath(relative)) {
         throw new Error("L'arbre contient un chemin protégé.");
@@ -568,8 +704,8 @@ server.registerTool(
     await rename(sourcePath, destinationPath);
 
     return structuredTextResult({
-      source: sourceName.replaceAll(path.sep, "/"),
-      destination: destinationName.replaceAll(path.sep, "/"),
+      source: formatWorkspacePath(sourcePath),
+      destination: formatWorkspacePath(destinationPath),
       type,
       moved: true,
     });
@@ -579,7 +715,7 @@ server.registerTool(
 server.registerTool(
   "create_directory",
   {
-    description: "Crée un dossier et ses parents manquants dans le dépôt Nabouna.",
+    description: "Crée un dossier et ses parents manquants dans un espace de travail autorisé.",
     inputSchema: z.object({
       path: z.string().min(1),
     }),
@@ -590,13 +726,14 @@ server.registerTool(
   },
   async ({ path: relativePath }) => {
     const targetPath = resolveWorkspacePath(relativePath);
-    const relative = path.relative(WORKSPACE_ROOT, targetPath);
+    const root = getWorkspaceRoot(targetPath);
+    const relative = path.relative(root, targetPath);
 
     if (relative === "") {
-      throw new Error("La racine du dépôt existe déjà.");
+      throw new Error("La racine de l’espace de travail existe déjà.");
     }
 
-    let current = WORKSPACE_ROOT;
+    let current = root;
     let created = false;
 
     for (const segment of relative.split(path.sep)) {
@@ -616,7 +753,7 @@ server.registerTool(
     }
 
     return structuredTextResult({
-      path: relative.replaceAll(path.sep, "/"),
+      path: formatWorkspacePath(targetPath),
       created,
     });
   },
@@ -625,109 +762,83 @@ server.registerTool(
 server.registerTool(
   "run_powershell",
   {
-    description: "Exécute librement une commande PowerShell 7 sur cette machine, depuis la racine du dépôt Nabouna. Aucun délai ni plafond de sortie par défaut. Les commandes peuvent accéder à l'ensemble de la machine.",
+    description: "Exécute librement une commande PowerShell 7 sur cette machine depuis le dossier de travail sélectionné. Aucun délai ni plafond de sortie par défaut. Les commandes peuvent accéder à l'ensemble de la machine.",
     inputSchema: z.object({
       command: z.string().min(1),
+      workingDirectory: z.string().default("."),
       timeoutMs: z.number().int().positive().optional(),
     }),
   },
-  async ({ command, timeoutMs }) => {
+  async ({ command, workingDirectory, timeoutMs }) => {
+    const cwd = await resolveExistingPath(workingDirectory);
     const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command];
-    const options = timeoutMs === undefined ? {} : { timeoutMs };
+    const options = { cwd, ...(timeoutMs === undefined ? {} : { timeoutMs }) };
     const result = await runExecutable("pwsh.exe", args, options);
     return structuredTextResult(result);
   },
 );
 
-server.registerTool(
-  "git_status",
-  {
-    description: "Affiche l'état complet du dépôt Git Nabouna.",
-    inputSchema: z.object({}),
-  },
-  async () => structuredTextResult(await runExecutable(
-    "git.exe",
-    ["status", "--short", "--branch", "--untracked-files=all"],
-  )),
-);
+server.registerTool("git_status", {
+  description: "Affiche l\'état du dépôt Git sélectionné via workingDirectory.",
+  inputSchema: z.object({ workingDirectory: z.string().default(".") }),
+}, async ({ workingDirectory }) => {
+  const cwd = await resolveExistingPath(workingDirectory);
+  return structuredTextResult(await runExecutable("git.exe", ["status", "--short", "--branch", "--untracked-files=all"], { cwd }));
+});
 
-server.registerTool(
-  "git_diff",
-  {
-    description: "Affiche les différences Git, indexées ou non, sans limite locale de sortie.",
-    inputSchema: z.object({
-      staged: z.boolean().default(false),
-      path: z.string().optional(),
-    }),
-  },
-  async ({ staged, path: relativePath }) => {
-    const args = ["diff", "--no-ext-diff", "--no-textconv", "--no-color"];
-    if (staged) args.push("--cached");
-    args.push("--");
-    if (relativePath !== undefined) {
-      const targetPath = resolveWorkspacePath(relativePath);
-      args.push(path.relative(WORKSPACE_ROOT, targetPath) || ".");
-    }
-    return structuredTextResult(await runExecutable("git.exe", args));
-  },
-);
+server.registerTool("git_diff", {
+  description: "Affiche les différences Git indexées ou non dans le dépôt sélectionné.",
+  inputSchema: z.object({ staged: z.boolean().default(false), path: z.string().optional(), workingDirectory: z.string().default(".") }),
+}, async ({ staged, path: requestedPath, workingDirectory }) => {
+  const cwd = await resolveExistingPath(workingDirectory);
+  const args = ["diff", "--no-ext-diff", "--no-textconv", "--no-color"];
+  if (staged) args.push("--cached");
+  args.push("--");
+  if (requestedPath !== undefined) {
+    const targetPath = resolveWorkspacePath(path.isAbsolute(requestedPath) ? requestedPath : path.resolve(cwd, requestedPath));
+    if (getWorkspaceRoot(targetPath) !== getWorkspaceRoot(cwd)) throw new Error("Le fichier doit appartenir au même espace autorisé que le dépôt sélectionné.");
+    args.push(path.relative(cwd, targetPath) || ".");
+  }
+  return structuredTextResult(await runExecutable("git.exe", args, { cwd }));
+});
 
-server.registerTool(
-  "git_log",
-  {
-    description: "Consulte l'historique Git avec les options natives de Git.",
-    inputSchema: z.object({
-      arguments: z.array(z.string()).default(["-20", "--oneline", "--decorate"]),
-    }),
-  },
-  async ({ arguments: gitArguments }) => structuredTextResult(await runExecutable(
-    "git.exe",
-    ["log", ...gitArguments],
-  )),
-);
+server.registerTool("git_log", {
+  description: "Consulte l'historique Git avec les options natives de Git.",
+  inputSchema: z.object({ arguments: z.array(z.string()).default(["-20", "--oneline", "--decorate"]), workingDirectory: z.string().default(".") }),
+}, async ({ arguments: gitArguments, workingDirectory }) => {
+  const cwd = await resolveExistingPath(workingDirectory);
+  return structuredTextResult(await runExecutable("git.exe", ["log", ...gitArguments], { cwd }));
+});
 
-server.registerTool(
-  "git_branch",
-  {
-    description: "Liste les branches Git locales et distantes.",
-    inputSchema: z.object({}),
-  },
-  async () => structuredTextResult(await runExecutable(
-    "git.exe",
-    ["branch", "--all", "--verbose", "--no-abbrev"],
-  )),
-);
+server.registerTool("git_branch", {
+  description: "Liste les branches Git locales et distantes.",
+  inputSchema: z.object({ workingDirectory: z.string().default(".") }),
+}, async ({ workingDirectory }) => {
+  const cwd = await resolveExistingPath(workingDirectory);
+  return structuredTextResult(await runExecutable("git.exe", ["branch", "--all", "--verbose", "--no-abbrev"], { cwd }));
+});
 
-server.registerTool(
-  "git_remote",
-  {
-    description: "Affiche les dépôts distants Git configurés.",
-    inputSchema: z.object({}),
-  },
-  async () => structuredTextResult(await runExecutable(
-    "git.exe",
-    ["remote", "--verbose"],
-  )),
-);
+server.registerTool("git_remote", {
+  description: "Affiche les dépôts distants Git configurés.",
+  inputSchema: z.object({ workingDirectory: z.string().default(".") }),
+}, async ({ workingDirectory }) => {
+  const cwd = await resolveExistingPath(workingDirectory);
+  return structuredTextResult(await runExecutable("git.exe", ["remote", "--verbose"], { cwd }));
+});
 
-server.registerTool(
-  "git_show",
-  {
-    description: "Affiche un commit, un objet ou un contenu Git via git show.",
-    inputSchema: z.object({
-      reference: z.string().min(1),
-      path: z.string().optional(),
-    }),
-  },
-  async ({ reference, path: relativePath }) => {
-    const args = ["show", "--no-ext-diff", "--no-color", reference];
-    if (relativePath !== undefined) {
-      const targetPath = resolveWorkspacePath(relativePath);
-      args.push("--", path.relative(WORKSPACE_ROOT, targetPath) || ".");
-    }
-    return structuredTextResult(await runExecutable("git.exe", args));
-  },
-);
+server.registerTool("git_show", {
+  description: "Affiche un commit, un objet ou un contenu Git via git show dans le dépôt sélectionné.",
+  inputSchema: z.object({ reference: z.string().min(1), path: z.string().optional(), workingDirectory: z.string().default(".") }),
+}, async ({ reference, path: requestedPath, workingDirectory }) => {
+  const cwd = await resolveExistingPath(workingDirectory);
+  const args = ["show", "--no-ext-diff", "--no-color", reference];
+  if (requestedPath !== undefined) {
+    const targetPath = resolveWorkspacePath(path.isAbsolute(requestedPath) ? requestedPath : path.resolve(cwd, requestedPath));
+    if (getWorkspaceRoot(targetPath) !== getWorkspaceRoot(cwd)) throw new Error("Le fichier doit appartenir au même espace autorisé que le dépôt sélectionné.");
+    args.push("--", path.relative(cwd, targetPath) || ".");
+  }
+  return structuredTextResult(await runExecutable("git.exe", args, { cwd }));
+});
 
 server.registerTool(
   "run_command",
@@ -756,7 +867,7 @@ server.registerTool(
 server.registerTool(
   "git_command",
   {
-    description: "Exécute toute commande Git dans le dépôt Nabouna. Couvre branches, tags, refs, commits, stash, rebase, cherry-pick, push, pull, fetch et opérations avancées.",
+    description: "Exécute toute commande Git dans le dépôt sélectionné via workingDirectory. Couvre branches, tags, refs, commits, stash, rebase, cherry-pick, push, pull, fetch et opérations avancées.",
     inputSchema: z.object({
       arguments: z.array(z.string()).min(1),
       workingDirectory: z.string().default("."),
@@ -838,7 +949,7 @@ server.registerTool(
       pid: session.pid,
       executable,
       arguments: commandArguments,
-      workingDirectory: path.relative(WORKSPACE_ROOT, cwd) || ".",
+      workingDirectory: formatWorkspacePath(cwd),
       logAvailable: true,
     });
   },
@@ -854,7 +965,7 @@ server.registerTool(
     id: session.id,
     executable: session.executable,
     arguments: session.arguments,
-    workingDirectory: path.relative(WORKSPACE_ROOT, session.cwd) || ".",
+    workingDirectory: formatWorkspacePath(session.cwd),
     pid: session.pid,
     running: session.exitCode === null && session.error === null,
     exitCode: session.exitCode,
@@ -930,7 +1041,7 @@ server.registerTool(
 server.registerTool(
   "npm_command",
   {
-    description: "Exécute npm dans le dépôt : scripts, dépendances, audit, mises à jour et commandes npm avancées.",
+    description: "Exécute npm dans le projet sélectionné via workingDirectory : scripts, dépendances, audit, mises à jour et commandes npm avancées.",
     inputSchema: z.object({
       arguments: z.array(z.string()).min(1),
       workingDirectory: z.string().default("."),
@@ -949,7 +1060,7 @@ server.registerTool(
 server.registerTool(
   "wrangler_command",
   {
-    description: "Exécute la version locale épinglée de Wrangler du projet Nabouna pour le développement et les diagnostics Cloudflare.",
+    description: "Exécute Wrangler local du projet sélectionné ; à défaut, la version embarquée par Nabouna-MCP.",
     inputSchema: z.object({
       arguments: z.array(z.string()).min(1),
       workingDirectory: z.string().default("."),
@@ -958,11 +1069,12 @@ server.registerTool(
   },
   async ({ arguments: wranglerArguments, workingDirectory, environment }) => {
     const cwd = await resolveExistingPath(workingDirectory);
-    const cliPath = path.join(WORKSPACE_ROOT, "node_modules", "wrangler", "bin", "wrangler.js");
-    return structuredTextResult(await runExecutable(process.execPath, [cliPath, ...wranglerArguments], {
+    const cli = await resolveNodePackageEntry(cwd, "wrangler", ["bin", "wrangler.js"], path.join(WORKSPACE_ROOT, "node_modules", "wrangler", "bin", "wrangler.js"));
+    const result = await runExecutable(process.execPath, [cli.path, ...wranglerArguments], {
       cwd,
       env: environment === undefined ? process.env : { ...process.env, ...environment },
-    }));
+    });
+    return structuredTextResult({ cliSource: cli.source, ...result });
   },
 );
 
@@ -989,7 +1101,7 @@ server.registerTool(
 server.registerTool(
   "supabase_command",
   {
-    description: "Exécute la version exacte du Supabase CLI épinglée dans package.json pour les migrations, types, fonctions Edge, diagnostics et opérations distantes autorisées.",
+    description: "Exécute Supabase CLI local du projet sélectionné ; à défaut, la version embarquée par Nabouna-MCP.",
     inputSchema: z.object({
       arguments: z.array(z.string()).min(1),
       workingDirectory: z.string().default("."),
@@ -998,51 +1110,51 @@ server.registerTool(
   },
   async ({ arguments: supabaseArguments, workingDirectory, environment }) => {
     const cwd = await resolveExistingPath(workingDirectory);
-    const cliPath = path.join(WORKSPACE_ROOT, "node_modules", "supabase", "dist", "supabase.js");
-    return structuredTextResult(await runExecutable(process.execPath, [cliPath, ...supabaseArguments], {
+    const cli = await resolveNodePackageEntry(cwd, "supabase", ["dist", "supabase.js"], path.join(WORKSPACE_ROOT, "node_modules", "supabase", "dist", "supabase.js"));
+    const result = await runExecutable(process.execPath, [cli.path, ...supabaseArguments], {
       cwd,
       env: environment === undefined ? process.env : { ...process.env, ...environment },
-    }));
+    });
+    return structuredTextResult({ cliSource: cli.source, ...result });
   },
 );
 
 server.registerTool(
   "playwright_run",
   {
-    description: "Exécute le Playwright installé dans le projet Nabouna, avec les arguments et variables d'environnement fournis.",
+    description: "Exécute Playwright local du projet sélectionné ; à défaut, la version embarquée par Nabouna-MCP.",
     inputSchema: z.object({
       arguments: z.array(z.string()).default(["--version"]),
+      workingDirectory: z.string().default("."),
       environment: z.record(z.string(), z.string()).optional(),
     }),
   },
-  async ({ arguments: playwrightArguments, environment }) => {
-    const cliPath = path.join(WORKSPACE_ROOT, "node_modules", "@playwright", "test", "cli.js");
-    return structuredTextResult(await runExecutable(process.execPath, [cliPath, ...playwrightArguments], {
+  async ({ arguments: playwrightArguments, workingDirectory, environment }) => {
+    const cwd = await resolveExistingPath(workingDirectory);
+    const cli = await resolveNodePackageEntry(cwd, "@playwright/test", ["cli.js"], path.join(WORKSPACE_ROOT, "node_modules", "@playwright", "test", "cli.js"));
+    const result = await runExecutable(process.execPath, [cli.path, ...playwrightArguments], {
+      cwd,
       env: environment === undefined ? process.env : { ...process.env, ...environment },
-    }));
+    });
+    return structuredTextResult({ cliSource: cli.source, ...result });
   },
 );
 
 server.registerTool(
   "read_image",
   {
-    description: "Retourne une capture ou image produite par les outils du projet sous forme d'image affichable dans ChatGPT.",
+    description: "Retourne une image située dans un espace de travail autorisé sous forme affichable dans ChatGPT.",
     inputSchema: z.object({
       path: z.string().min(1),
     }),
   },
   async ({ path: relativePath }) => {
-    const targetPath = path.resolve(WORKSPACE_ROOT, relativePath);
-    if (!isInsideWorkspace(targetPath)) throw new Error("L'image doit se trouver dans le dépôt Nabouna.");
-    const relative = path.relative(WORKSPACE_ROOT, targetPath);
-    const artifactDirectory = relative.split(path.sep)[0]?.toLowerCase();
-    if (!["test-results", "playwright-report", "artifacts", "screenshots"].includes(artifactDirectory)) {
-      throw new Error("Les images doivent provenir de test-results, playwright-report, artifacts ou screenshots.");
-    }
+    const targetPath = resolveWorkspacePath(relativePath);
+    if (!isInsideWorkspace(targetPath)) throw new Error("L'image doit se trouver dans un espace de travail autorisé.");
     const targetInfo = await lstat(targetPath);
     if (targetInfo.isSymbolicLink() || !targetInfo.isFile()) throw new Error("La cible doit être un fichier image ordinaire, sans lien symbolique.");
     const canonicalPath = await realpath(targetPath);
-    if (!isInsideWorkspace(canonicalPath)) throw new Error("Le chemin réel de l'image sort du dépôt.");
+    if (!isInsideWorkspace(canonicalPath)) throw new Error("Le chemin réel de l'image sort des espaces de travail autorisés.");
     const extension = path.extname(canonicalPath).toLowerCase();
     const mimeType = ({ ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" })[extension];
     if (!mimeType) throw new Error("Format d'image non pris en charge.");
@@ -1077,7 +1189,7 @@ server.registerTool(
 
       for (const entry of entries) {
         const absolutePath = path.join(currentDirectory, entry.name);
-        const relative = path.relative(WORKSPACE_ROOT, absolutePath);
+        const relative = path.relative(getWorkspaceRoot(directory), absolutePath);
 
         if (isSensitivePath(relative) || entry.isSymbolicLink()) {
           continue;
@@ -1127,6 +1239,8 @@ await registerFileEditingTools(server, {
   structuredTextResult,
   runExecutable,
   workspaceRoot: WORKSPACE_ROOT,
+  getWorkspaceRoot,
+  formatWorkspacePath,
 });
 await registerToolManagerTools(server, {
   resolveWorkspacePath,
@@ -1135,6 +1249,8 @@ await registerToolManagerTools(server, {
   runExecutable,
   workspaceRoot: WORKSPACE_ROOT,
   toolsDirectory: path.join(SCRIPT_DIRECTORY, "nabouna-mcp-tools"),
+  getWorkspaceRoot,
+  formatWorkspacePath,
   reservedToolNames: [...BUILTIN_TOOL_NAMES],
 });
 
