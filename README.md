@@ -1,7 +1,7 @@
 # Nabouna-MCP
 
 - **Version :** 2.1
-- **Mis à jour le :** 2026-12-04 22:29:09 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 22:45:29 (Europe/Paris)
 
 Serveur MCP local généraliste, utilisable depuis ChatGPT Web pour agir sur les projets et l'environnement de développement de la machine hôte.
 
@@ -59,7 +59,7 @@ npm run mcp
 
 Cette commande démarre uniquement le serveur en transport stdio ; elle ne démarre pas le tunnel.
 
-Le PC doit être allumé, la session Windows ouverte et le serveur local démarré pour que les outils locaux soient disponibles. Un dépôt GitHub ne maintient pas la machine allumée.
+Le PC doit être allumé, la session Windows ouverte et le serveur local démarré pour que les outils locaux soient disponibles. Un dépôt GitHub ne maintient pas la machine allumée. Après une mise à jour qui modifie les outils statiques, rafraîchir la connexion MCP dans ChatGPT pour recharger la liste des outils ; le redémarrage du tunnel seul ne garantit pas la mise à jour du schéma côté client.
 
 ## Tests et validation
 
