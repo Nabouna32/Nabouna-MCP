@@ -7,6 +7,10 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$denoLinkDirectory = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
+if (Test-Path -LiteralPath (Join-Path $denoLinkDirectory "deno.exe") -PathType Leaf) {
+    $env:PATH = "$denoLinkDirectory;$env:PATH"
+}
 
 if (-not (Test-Path -LiteralPath $TunnelClientPath -PathType Leaf)) {
     throw "Executable tunnel-client introuvable : $TunnelClientPath"

@@ -1,7 +1,27 @@
 node_modules/
+.wrangler/
+supabase/.temp/
+.deno/
+.playwright/
 playwright-report/
 test-results/
 coverage/
+secrets/
+
+# Configurations locales et identifiants
 .env
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
+.npmrc
+*.local.yml
+*.local.yaml
+
+# Certificats et clés privées
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+credentials*.json
