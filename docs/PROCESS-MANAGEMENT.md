@@ -1,7 +1,7 @@
 # Guide des commandes et processus locaux
 
 - **Version :** 2.0
-- **Mis à jour le :** 2026-12-04 14:23:16 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 14:27:22 (Europe/Paris)
 
 Nabouna-MCP permet à l'agent d'exécuter directement des commandes sur la machine et de suivre les processus qui doivent continuer après le retour de l'appel MCP.
 
