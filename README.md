@@ -4,7 +4,7 @@ Serveur MCP personnel exécuté sur Windows et accessible depuis ChatGPT via un 
 
 ## État de migration
 
-Le dépôt indépendant reprend la base MCP 0.10.0 extraite de Namesia. Le serveur historique reste actif dans `C:\dev\projects\Namesia` jusqu'à validation complète de la migration.
+Le dépôt indépendant reprend la base MCP 0.10.0 extraite de Namesia. Le serveur historique reste actif dans son dépôt d'origine jusqu'à validation complète de la migration.
 
 Le serveur possède actuellement 70 outils couvrant les fichiers du workspace, les commandes Windows, Git, les processus, les diagnostics, Playwright et la gestion dynamique de modules. **PowerShell dispose déjà des permissions du compte Windows et peut accéder à l'ensemble des disques et dossiers.** Les outils de fichiers, Git et Playwright restent pour l'instant liés au workspace courant ; l'extension multi-racines fait partie du chantier de migration avant basculement du tunnel.
 

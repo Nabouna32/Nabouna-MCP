@@ -280,17 +280,10 @@ export async function registerTools(server, context) {
     record(name);
   }
 
-  const github = await call("github_command", { arguments: ["auth", "status"] });
-  assert.match(github.content.map((item) => item.text ?? "").join("\n"), /Logged in to github.com account Nabouna32/);
-  record("github_command authentifié sans exposer le jeton");
-
-  const githubApi = await call("github_command", {
-    arguments: ["api", "repos/Nabouna32/Nabouna", "--jq", ".default_branch"],
-  });
-  assert.equal(githubApi.structuredContent.exitCode, 0);
-  assert.match(githubApi.structuredContent.stdout, /main/);
-  record("gh api");
-
+  const githubVersion = await call("github_command", { arguments: ["--version"] });
+  assert.equal(githubVersion.structuredContent.exitCode, 0, githubVersion.structuredContent.stderr);
+  assert.match(githubVersion.structuredContent.stdout, /gh version/i);
+  record("github_command sans dépendance à une session authentifiée");
   const playwright = await call("playwright_run", { arguments: ["--version"] });
   assert.equal(playwright.structuredContent.exitCode, 0);
   record("playwright_run");
