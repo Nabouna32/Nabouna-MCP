@@ -54,7 +54,7 @@ async function saveCheckpoint(filePath, checkpoint) {
 }
 
 export async function registerTools(server, context) {
-  const { resolveWorkspacePath, resolveExistingPath, structuredTextResult, runExecutable, workspaceRoot } = context;
+  const { resolveWorkspacePath, resolveExistingPath, structuredTextResult, runExecutable, workspaceRoot, getWorkspaceRoot, formatWorkspacePath } = context;
   await mkdir(HISTORY_DIRECTORY, { recursive: true });
 
   server.registerTool("read_file_range", {
@@ -66,7 +66,7 @@ export async function registerTools(server, context) {
     }),
   }, async ({ path: relativePath, startLine, endLine }) => {
     const target = resolveWorkspacePath(relativePath);
-    await validateOrdinaryPath(target, workspaceRoot, false);
+    await validateOrdinaryPath(target, getWorkspaceRoot(target), false);
     const filePath = await realpath(target);
     const content = await readFile(filePath, "utf8");
     if (content.includes("\0")) throw new Error("Le fichier semble être binaire.");
@@ -74,7 +74,7 @@ export async function registerTools(server, context) {
     const finalLine = endLine === undefined ? lines.length : endLine;
     if (finalLine < startLine) throw new Error("endLine doit être supérieur ou égal à startLine.");
     return structuredTextResult({
-      path: normalizeRelativePath(path.relative(workspaceRoot, filePath)),
+      path: formatWorkspacePath(filePath),
       startLine,
       endLine: Math.min(finalLine, lines.length),
       totalLines: lines.length,
@@ -92,7 +92,7 @@ export async function registerTools(server, context) {
     }),
   }, async ({ path: relativePath, search, replacement, expectedMatches }) => {
     const target = resolveWorkspacePath(relativePath);
-    await validateOrdinaryPath(target, workspaceRoot, false);
+    await validateOrdinaryPath(target, getWorkspaceRoot(target), false);
     const filePath = await realpath(target);
     const original = await readFile(filePath, "utf8");
     if (original.includes("\0")) throw new Error("Le fichier semble être binaire.");
@@ -103,7 +103,7 @@ export async function registerTools(server, context) {
     const updated = original.split(search).join(replacement);
     await writeFile(filePath, updated, "utf8");
     return structuredTextResult({
-      path: normalizeRelativePath(path.relative(workspaceRoot, filePath)),
+      path: formatWorkspacePath(filePath),
       replacements: matches,
       previousHash: hashContent(original),
       currentHash: hashContent(updated),
@@ -122,7 +122,7 @@ export async function registerTools(server, context) {
       if (value === "/dev/null") continue;
       const relative = value.replace(/^[ab]\//, "");
       const target = resolveWorkspacePath(relative);
-      await validateOrdinaryPath(target, workspaceRoot, true);
+      await validateOrdinaryPath(target, getWorkspaceRoot(target), true);
       changedPaths.add(relative);
     }
     if (changedPaths.size === 0) throw new Error("Le patch ne contient aucun chemin de fichier reconnu.");
@@ -155,14 +155,13 @@ export async function registerTools(server, context) {
     const entries = [];
     for (const relativePath of paths) {
       const target = resolveWorkspacePath(relativePath);
-      await validateOrdinaryPath(target, workspaceRoot, true);
-      const parentRelative = path.relative(workspaceRoot, path.dirname(target));
-      const parent = await resolveExistingPath(parentRelative.length === 0 ? "." : parentRelative);
+      await validateOrdinaryPath(target, getWorkspaceRoot(target), true);
+      const parent = await resolveExistingPath(path.dirname(target));
       const parentInfo = await stat(parent);
       if (!parentInfo.isDirectory()) throw new Error(`Le dossier parent est invalide pour ${relativePath}.`);
       const current = await readSnapshotFile(target);
       entries.push({
-        path: normalizeRelativePath(path.relative(workspaceRoot, target)),
+        path: formatWorkspacePath(target),
         existed: current !== null,
         before: current,
         beforeHash: current === null ? null : hashContent(current),
@@ -185,7 +184,7 @@ export async function registerTools(server, context) {
     if (checkpoint.sealedAt !== null) throw new Error("Ce checkpoint est déjà scellé.");
     for (const entry of checkpoint.entries) {
       const target = resolveWorkspacePath(entry.path);
-      await validateOrdinaryPath(target, workspaceRoot, true);
+      await validateOrdinaryPath(target, getWorkspaceRoot(target), true);
       const current = await readSnapshotFile(target);
       entry.after = current;
       entry.afterHash = current === null ? null : hashContent(current);
@@ -210,6 +209,7 @@ export async function registerTools(server, context) {
 
     for (const entry of checkpoint.entries) {
       const target = resolveWorkspacePath(entry.path);
+      await validateOrdinaryPath(target, getWorkspaceRoot(target), true);
       const current = await readSnapshotFile(target);
       const currentHash = current === null ? null : hashContent(current);
       if (currentHash !== entry[sourceHashKey]) {

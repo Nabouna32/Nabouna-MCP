@@ -1,6 +1,6 @@
 {
   "name": "nabouna-mcp",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Serveur MCP personnel pour Windows et les projets locaux",
   "engines": {
@@ -9,7 +9,10 @@
   "type": "module",
   "scripts": {
     "mcp": "node scripts/nabouna-mcp.mjs",
-    "test:mcp": "node scripts/test-nabouna-mcp.mjs"
+    "test:mcp": "node scripts/test-nabouna-mcp.mjs",
+    "start": "pwsh -NoLogo -NoProfile -File scripts/start-nabouna-tunnel.ps1",
+    "supervisor": "node scripts/supervisor.mjs",
+    "test:supervisor": "node scripts/test-supervisor.mjs"
   },
   "dependencies": {
     "@axe-core/playwright": "4.14.1",

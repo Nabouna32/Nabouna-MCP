@@ -35,5 +35,17 @@ jobs:
       - name: Vérifier la syntaxe JavaScript
         shell: pwsh
         run: Get-ChildItem scripts -Recurse -Filter *.mjs | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+      - name: Vérifier la syntaxe PowerShell
+        shell: pwsh
+        run: |
+          $files = @("scripts/start-nabouna-tunnel.ps1", "scripts/run-nabouna-mcp.ps1")
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+          }
       - name: Tester les outils MCP
         run: npm run test:mcp
+      - name: Tester le superviseur Windows
+        run: npm run test:supervisor
