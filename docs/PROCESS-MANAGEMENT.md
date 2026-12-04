@@ -1,7 +1,7 @@
 # Guide des commandes et processus locaux
 
 - **Version :** 1.0
-- **Mis à jour le :** 2026-12-04 10:11:47 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 10:13:18 (Europe/Paris)
 
 Ce guide explique comment demander à Nabouna-MCP d'exécuter une commande, de suivre un processus long et de récupérer ses journaux sans que le propriétaire ait à ouvrir PowerShell ou à copier les sorties dans la conversation.
 
@@ -87,7 +87,7 @@ Entrées :
 - `id` (obligatoire) : identifiant du processus.
 - `timeoutMs` (facultatif) : durée positive en millisecondes.
 
-Sans `timeoutMs`, l'outil attend la fin du processus et retourne son état final. Avec `timeoutMs`, il attend au plus la durée demandée ; si elle expire, il retourne l'état courant avec `timedOut: true`. Le processus continue à tourner après un retour dû au délai.
+Sans `timeoutMs`, le serveur attend la fin du processus sans limite. Le client MCP peut toutefois imposer son propre délai d'appel ; pour un agent interactif, préférer des attentes courtes répétées et lire les journaux entre les attentes. Avec `timeoutMs`, l'outil attend au plus la durée demandée ; si elle expire, il retourne l'état courant avec `timedOut: true`. Le processus continue à tourner après un retour dû au délai.
 
 ### stop_process — arrêter une tâche
 
