@@ -120,7 +120,7 @@ function attachPage(session, page) {
 }
 
 export async function registerTools(server, context) {
-  const { structuredTextResult, workspaceRoot, resolveExistingPath } = context;
+  const { structuredTextResult, getWorkspaceRoot, resolveExistingPath } = context;
 
   server.registerTool("browser_list_devices", {
     description: "Liste les profils d'appareils Playwright compatibles avec les moteurs Chromium et WebKit installés.",
@@ -143,7 +143,7 @@ export async function registerTools(server, context) {
   });
 
   server.registerTool("browser_open", {
-    description: "Ouvre une session Chromium ou WebKit persistante, avec émulation d'appareil et collecte vidéo, trace ou Web Vitals facultative.",
+    description: "Ouvre une session Chromium ou WebKit persistante dans le workspace actif au moment de l'ouverture, avec émulation d'appareil et collecte vidéo, trace ou Web Vitals facultative.",
     inputSchema: z.object({
       url: z.string().url(),
       headless: z.boolean().default(true),
@@ -154,6 +154,7 @@ export async function registerTools(server, context) {
       engine: z.enum(["chromium", "webkit"]).optional(),
     }),
   }, async ({ url, headless, recordVideo, recordTrace, device, collectWebVitals, engine }) => {
+    const workspaceRoot = getWorkspaceRoot();
     const deviceDescriptor = device ? devices[device] : undefined;
     if (device && !deviceDescriptor) throw new Error(`Appareil Playwright inconnu : ${device}`);
     let selectedEngine = engine;
@@ -185,7 +186,7 @@ export async function registerTools(server, context) {
     if (collectWebVitals) {
       await browserContext.addInitScript(() => {
         const metrics = { lcpCandidateMs: null, cumulativeLayoutShiftScore: 0, maxEventDurationMs: null, longTaskCount: 0, longTaskDurationMs: 0 };
-        Object.defineProperty(window, "__nabounaPerformanceMetrics", { value: metrics, configurable: false });
+        Object.defineProperty(window, "__nabouna-mcpPerformanceMetrics", { value: metrics, configurable: false });
         const supported = PerformanceObserver.supportedEntryTypes;
         if (supported.includes("largest-contentful-paint")) {
           new PerformanceObserver((list) => {
@@ -437,7 +438,7 @@ export async function registerTools(server, context) {
   });
 
   server.registerTool("browser_screenshot", {
-    description: "Capture l'onglet actif ou désigné et enregistre le PNG dans test-results pour inspection avec read_image.",
+    description: "Capture l'onglet actif ou désigné et enregistre le PNG dans le workspace associé à la session, sous test-results, pour inspection avec read_image après sélection de ce workspace.",
     inputSchema: z.object({
       sessionId: z.string().uuid(),
       pageId: z.string().uuid().optional(),
@@ -446,7 +447,7 @@ export async function registerTools(server, context) {
   }, async ({ sessionId, pageId, fullPage }) => {
     const session = getSession(sessionId);
     const selected = getPage(session, pageId);
-    const directory = path.join(workspaceRoot, "test-results");
+    const directory = path.join(session.workspaceRoot, "test-results");
     await mkdir(directory, { recursive: true });
     const filename = `browser-${sessionId}-${Date.now()}.png`;
     const target = path.join(directory, filename);
@@ -520,7 +521,7 @@ export async function registerTools(server, context) {
   });
 
   server.registerTool("browser_upload", {
-    description: "Charge un fichier local dans un champ input[type=file] depuis un chemin du dépôt Nabouna.",
+    description: "Charge un fichier local dans un champ input[type=file] depuis un chemin du workspace associé à la session navigateur.",
     inputSchema: z.object({
       sessionId: z.string().uuid(),
       selector: z.string().min(1),
@@ -537,7 +538,7 @@ export async function registerTools(server, context) {
   });
 
   server.registerTool("browser_downloads", {
-    description: "Liste les téléchargements déclenchés dans la session et attend leur sauvegarde locale.",
+    description: "Liste les téléchargements déclenchés dans la session et attend leur sauvegarde locale dans le workspace associé à la session.",
     inputSchema: z.object({ sessionId: z.string().uuid() }),
   }, async ({ sessionId }) => {
     const session = getSession(sessionId);
@@ -599,7 +600,7 @@ export async function registerTools(server, context) {
               transferSize: entry.transferSize,
             })),
         },
-        observedMetrics: window.__nabounaPerformanceMetrics ? { ...window.__nabounaPerformanceMetrics } : null,
+        observedMetrics: window.__nabouna-mcpPerformanceMetrics ? { ...window.__nabouna-mcpPerformanceMetrics } : null,
       };
     });
     metrics.resources.largest = metrics.resources.largest.map((resource) => ({
@@ -637,7 +638,7 @@ export async function registerTools(server, context) {
   });
 
   server.registerTool("browser_close", {
-    description: "Ferme une session navigateur et sauvegarde les téléchargements, vidéos et traces enregistrés.",
+    description: "Ferme une session navigateur et sauvegarde les téléchargements, vidéos et traces dans le workspace associé à la session.",
     inputSchema: z.object({ sessionId: z.string().uuid() }),
   }, async ({ sessionId }) => {
     const session = getSession(sessionId);
