@@ -1,11 +1,21 @@
 # Nabouna-MCP
 
-- **Version :** 1.5
-- **Mis à jour le :** 2026-12-04 08:44:34 (Europe/Paris)
+- **Version :** 1.10
+- **Mis à jour le :** 2026-12-04 10:05:40 (Europe/Paris)
 
 Serveur MCP personnel pour Windows, les projets locaux et les outils de développement. Le serveur fonctionne localement et le tunnel expose son transport MCP à ChatGPT.
 
+## Licence
+
+Nabouna-MCP est distribué sous licence [MIT](LICENSE). Cette licence concerne le code de ce dépôt ; les dépendances conservent leurs propres licences.
+
 ## Architecture
+
+Ce dépôt héberge le nœud MCP Windows. La décision d'architecture cible est un MCP par machine ou environnement d'exécution réellement indépendant : Windows dispose d'un MCP généraliste pour ses projets et outils locaux ; Android disposera d'un MCP distinct adapté à ses capacités. Les projets (Namesia, Kodi, OpenRbis, etc.) restent des espaces de travail et profils de ce nœud Windows, pas des MCP séparés par défaut. Les services externes conservent leurs connecteurs ou API adaptés.
+
+Un registre commun de capacités pourra décrire les machines, leur disponibilité et leurs fonctions. Il servira à la découverte et à l'orientation, sans devenir un proxy obligatoire des opérations. Le routage automatique entre plusieurs serveurs dépend du client MCP et reste à valider.
+
+Architecture technique actuelle du nœud Windows :
 
 - `scripts/nabouna-mcp.mjs` : serveur MCP et outils natifs.
 - `scripts/nabouna-mcp-tools/` : modules d'outils fichiers, navigateur, diagnostics et gestion dynamique.
@@ -15,11 +25,13 @@ Serveur MCP personnel pour Windows, les projets locaux et les outils de dévelop
 - `scripts/start-nabouna-tunnel.ps1` : lanceur Windows et superviseur.
 - `scripts/run-nabouna-mcp.ps1` : démarre le processus MCP avec le contrôle de redémarrage activé.
 
-## État
+## État actuel
 
 Le dépôt indépendant reprend la base MCP 0.10.0 extraite de Namesia. Le serveur historique reste actif dans son dépôt d'origine jusqu'à validation complète de la migration et du raccordement ChatGPT.
 
 Le serveur expose 85 outils intégrés, navigateur, diagnostic et inventaire Windows. Les opérations Windows utilisent les permissions réelles du compte qui lance le serveur. PowerShell et les commandes locales disposent des permissions du compte Windows qui lance le serveur ; le MCP n'est pas une sandbox.
+
+Le PC doit être allumé, la session Windows ouverte et le serveur local démarré pour que les outils locaux fonctionnent. Le dépôt GitHub ne maintient pas le PC allumé et ne fournit pas un accès distant lorsque celui-ci est éteint.
 
 ## Espaces de travail et accès disque
 
@@ -52,11 +64,13 @@ Pour lancer le serveur seul en mode développement, sans tunnel ni superviseur :
 npm run mcp
 ```
 
-## Redémarrage et actualisation des outils
+## Supervision et actualisation des outils
 
 Le superviseur redémarre le tunnel après une sortie inattendue, avec temporisation progressive. Il surveille les fichiers du cœur et planifie un redémarrage après une modification. `server_restart` déclenche le même mécanisme à la demande.
 
-`server_status` expose l'état du processus et du superviseur. `server_refresh_tools` envoie la notification MCP standard `notifications/tools/list_changed`. Les modules dynamiques notifient déjà le client lorsqu'ils sont ajoutés, modifiés ou supprimés.
+- `server_status` expose l'état du processus et du superviseur.
+- `server_refresh_tools` envoie la notification MCP standard `notifications/tools/list_changed`.
+- Les modules dynamiques notifient déjà le client lorsqu'ils sont ajoutés, modifiés ou supprimés.
 
 La page ChatGPT de l'application MCP propose aussi le bouton **Actualiser les outils**. Il recharge l'inventaire depuis le serveur ; il est possible de le déclencher avec l'automatisation Windows après reconnexion.
 
@@ -67,28 +81,32 @@ La page ChatGPT de l'application MCP propose aussi le bouton **Actualiser les ou
 ```powershell
 npm run test:mcp
 npm run test:supervisor
+npm run test:windows-software
 npm audit --audit-level=high
 ```
 
-Les tests MCP couvrent la découverte des outils, les racines multiples, les chemins absolus, les protections sensibles, les fichiers, Git, les commandes, les navigateurs et les processus. Le test du superviseur vérifie le démarrage, le redémarrage demandé et l'arrêt propre.
+GitHub Actions rejoue les contrôles sur un runner Windows propre : installation reproductible, audit des dépendances, navigateurs Playwright, syntaxe JavaScript et PowerShell, intégration MCP multi-projets, outils Windows et superviseur. Le résultat CI du SHA exact reste obligatoire avant fusion.
 
 Les commandes Git, PowerShell, npm, Deno, Wrangler, Supabase et Playwright acceptent un `workingDirectory` absolu. Wrangler, Supabase et Playwright privilégient la version installée dans le projet ciblé ; la version embarquée par Nabouna-MCP est utilisée et signalée si le projet ne possède pas ce paquet.
 
-GitHub Actions rejoue les contrôles sur un runner Windows propre : installation reproductible, audit des dépendances, navigateurs Playwright, syntaxe JavaScript et PowerShell, intégration MCP multi-projets et superviseur. Le résultat CI du SHA exact reste obligatoire avant fusion.
+## Inventaire des logiciels Windows
 
-## Inventaire et gestion des logiciels Windows
+Les cinq outils logiciels actuellement livrés sont **en lecture seule** :
 
-La première étape est volontairement en lecture seule : Nabouna-MCP peut inventorier les entrées de désinstallation du registre Windows (machine 64 bits, machine 32 bits et utilisateur courant), détecter Windows Package Manager (`winget`), lister ses paquets, rechercher un logiciel et afficher les métadonnées d'un identifiant exact.
+- `windows_list_installed_software` : inventorie les entrées de désinstallation du registre Windows.
+- `windows_package_manager_status` : vérifie si winget est accessible.
+- `windows_list_winget_packages` : liste les paquets reconnus par winget.
+- `windows_search_software` : recherche un paquet dans une source winget.
+- `windows_show_software` : consulte les métadonnées d'un identifiant exact.
 
-- `windows_list_installed_software` : inventaire registre dédoublonné, avec nom, version, éditeur, portée, date et taille déclarée lorsqu'elle existe.
-- `windows_package_manager_status` : disponibilité, chemin et version de `winget`.
-- `windows_list_winget_packages` : liste des paquets reconnus par `winget`.
-- `windows_search_software` : recherche dans une source `winget`.
-- `windows_show_software` : détails d'un paquet identifié exactement.
+Le registre ne détecte pas nécessairement les applications portables ou les logiciels sans entrée de désinstallation. La taille déclarée est indicative. Les résultats winget conservent leur sortie brute. Aucun outil ne permet encore d'installer, de mettre à jour ou de désinstaller un logiciel.
 
-L'inventaire registre ne détecte pas nécessairement les applications portables ou les logiciels sans entrée de désinstallation. La taille déclarée est indicative. Les résultats `winget` conservent leur sortie brute afin de ne pas perdre des colonnes propres à la version installée.
+**Guide détaillé :** [Comprendre et utiliser les outils de logiciels Windows](docs/WINDOWS-SOFTWARE.md). Il décrit chaque outil, ses paramètres, les informations retournées, ses limites et des exemples de demandes.
 
-Cette première étape ne lance aucune installation, mise à jour ni désinstallation. Ces opérations viendront ensuite avec identification exacte du paquet, vérification des métadonnées et accord préalable du propriétaire pour tout téléchargement susceptible de dépasser 1 Go. L'absence de `winget` est signalée explicitement : aucun gestionnaire de paquets de remplacement n'est invoqué silencieusement.
+## Catalogue complet des outils
+
+Les 85 outils couvrent plusieurs domaines : fichiers et espaces de travail, commandes et processus, Git et GitHub, navigateurs, diagnostics, modules MCP dynamiques, supervision et gestion Windows. Le guide logiciel ci-dessus ne documente que les cinq outils logiciels actuellement disponibles. **Le catalogue utilisateur complet, avec une fiche simple pour chaque outil, reste à construire** ; il sera ajouté par domaine sans prétendre que les outils non documentés sont déjà expliqués.
+
 ## Reconstruction du poste
 
 La reconstruction du poste est un objectif de conception : manifeste des logiciels et versions, fonctionnalités Windows, outils de développement, projets, paramètres non sensibles, navigateurs, services et tâches planifiées.
@@ -97,7 +115,7 @@ Les secrets et identifiants restent dans un coffre distinct. Les licences, activ
 
 ## Documentation
 
-- [Règles du dépôt](AGENTS.md)
+- [Règles du dépôt et obligation de documentation](AGENTS.md)
 - [Contrat coopératif](docs/COOP-CONTRACT.md)
 - [Contrat autonome](docs/AUTONOMOUS-CONTRACT.md)
 - [Feuille de route](docs/PROJECT-ROADMAP.md)

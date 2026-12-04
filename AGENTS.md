@@ -1,7 +1,7 @@
 # AGENTS.md — Règles communes Nabouna-MCP
 
-- **Version :** 1.3
-- **Mis à jour le :** 2026-12-04 05:20:34 (Europe/Paris)
+- **Version :** 1.5
+- **Mis à jour le :** 2026-12-04 10:05:40 (Europe/Paris)
 
 Ce dépôt contient le serveur MCP personnel Nabouna-MCP et ses outils Windows. Il est indépendant du produit Namesia. Les règles propres au travail coopératif et autonome sont décrites dans les contrats ci-dessous.
 
@@ -52,9 +52,25 @@ Challenger les besoins et l'existant avec proportion : vérifier les hypothèses
 - La tâche Windows de démarrage à l'ouverture de session n'est installée qu'après validation du nouveau raccordement ChatGPT.
 - Les profils de tunnel et identifiants restent dans `%APPDATA%`, hors du dépôt.
 
-## 7. Documentation
+## 7. Documentation obligatoire des outils
+
+La documentation est une partie du produit, pas une tâche facultative. **Aucun nouvel outil MCP ni changement significatif de comportement ne doit être livré sans documentation compréhensible par une personne qui ne connaît pas le code.**
+
+Pour chaque outil, documenter au minimum :
+- son nom exact et son objectif en langage courant ;
+- quand l'utiliser et un exemple de demande ;
+- chaque paramètre, son caractère obligatoire ou facultatif et sa valeur par défaut ;
+- les données consultées ou modifiées et les effets concrets sur Windows ;
+- les permissions, prérequis, demandes UAC, licences, redémarrages ou confirmations éventuels ;
+- les résultats attendus, erreurs possibles et limites connues ;
+- les risques et les opérations que l'outil ne réalise pas.
+
+Les descriptions visibles par le client MCP doivent rester explicites et cohérentes avec le guide. Toute modification d'un outil doit mettre à jour le guide concerné, le README si nécessaire, les tests et la feuille de route dans la même PR. Ne pas dupliquer une information canonique : le README sert d'index, les guides spécialisés expliquent les fonctions en détail.
+
+## 8. Feuille de route et documentation
 
 - `README.md` est l'index d'installation, d'utilisation et de validation.
 - `docs/PROJECT-ROADMAP.md` est la source canonique de l'état et des étapes du projet.
+- Les guides spécialisés expliquent les fonctions et procédures en langage simple.
 - Mettre à jour les documents canoniques concernés dans la même PR qu'un changement significatif.
 - Les documents Markdown maintenus portent une version et une date/heure `AAAA-MM-JJ HH:mm:ss (Europe/Paris)`.
