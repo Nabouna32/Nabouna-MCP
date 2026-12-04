@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import * as z from "zod/v4";
 import { registerTools as registerFileEditingTools } from "./nabouna-mcp-tools/file-editing.mjs";
 import { registerTools as registerToolManagerTools } from "./nabouna-mcp-tools/tool-manager.mjs";
+import { registerTools as registerWindowsSoftwareTools } from "./nabouna-mcp-tools/windows-software.mjs";
 import { createWorkspaceRegistry } from "./workspace-registry.mjs";
 import { readSupervisorStatus, requestRestart } from "./restart-control.mjs";
 
@@ -39,7 +40,7 @@ const GITHUB_CLI_EXECUTABLE = path.join(process.env.ProgramFiles ?? "C:\\Program
 const DENO_EXECUTABLE = "deno";
 const NPM_CLI_PATH = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
 const processSessions = new Map();
-const BUILTIN_TOOL_NAMES = ["server_info", "server_status", "server_restart", "server_refresh_tools", "server_autostart_status", "server_install_autostart", "server_remove_autostart", "workspace_list_roots", "workspace_add_root", "workspace_remove_root", "workspace_discover_drives", "list_files", "read_file", "write_file", "delete_file", "delete_path", "move_path", "create_directory", "search_files", "run_powershell", "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show", "git_command", "github_command", "run_command", "start_process", "list_processes", "read_process_output", "stop_process", "forget_process", "npm_command", "wrangler_command", "deno_command", "supabase_command", "playwright_run", "read_image", "read_file_range", "replace_in_file", "apply_patch", "checkpoint_create", "checkpoint_seal", "checkpoint_restore", "checkpoint_redo", "checkpoint_list", "tool_create", "tool_update", "tool_reload", "tool_remove", "tool_list"];
+const BUILTIN_TOOL_NAMES = ["server_info", "server_status", "server_restart", "server_refresh_tools", "server_autostart_status", "server_install_autostart", "server_remove_autostart", "workspace_list_roots", "workspace_add_root", "workspace_remove_root", "workspace_discover_drives", "list_files", "read_file", "write_file", "delete_file", "delete_path", "move_path", "create_directory", "search_files", "run_powershell", "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show", "git_command", "github_command", "run_command", "start_process", "list_processes", "read_process_output", "stop_process", "forget_process", "npm_command", "wrangler_command", "deno_command", "supabase_command", "playwright_run", "read_image", "read_file_range", "replace_in_file", "apply_patch", "checkpoint_create", "checkpoint_seal", "checkpoint_restore", "checkpoint_redo", "checkpoint_list", "tool_create", "tool_update", "tool_reload", "tool_remove", "tool_list", "windows_list_installed_software", "windows_package_manager_status", "windows_list_winget_packages", "windows_search_software", "windows_show_software"];
 const EXTENSION_TOOL_NAMES = ["run_diagnostic", "browser_list_devices", "browser_open", "browser_navigate", "browser_new_tab", "browser_list_tabs", "browser_select_tab", "browser_click", "browser_fill", "browser_select", "browser_press", "browser_hover", "browser_wait", "browser_evaluate", "browser_snapshot", "browser_screenshot", "browser_console", "browser_network", "browser_reload", "browser_back", "browser_forward", "browser_set_viewport", "browser_upload", "browser_downloads", "browser_accessibility_audit", "browser_performance", "browser_close"];
 
 await mkdir(PROCESS_LOG_DIRECTORY, { recursive: true });
@@ -207,7 +208,7 @@ async function runExecutable(executable, args, { timeoutMs = 0, cwd = WORKSPACE_
 
 const server = new McpServer({
   name: "nabouna-mcp",
-  version: "0.11.0",
+  version: "0.12.0",
 });
 
 const registerTool = server.registerTool.bind(server);
@@ -232,7 +233,7 @@ server.registerTool(
   },
   async () => textResult({
     name: "nabouna-mcp",
-    version: "0.11.0",
+    version: "0.12.0",
     workspace: WORKSPACE_ROOT,
     workspaces: workspaceRegistry.list(),
     capabilities: [...BUILTIN_TOOL_NAMES, ...EXTENSION_TOOL_NAMES],
@@ -1242,6 +1243,7 @@ await registerFileEditingTools(server, {
   getWorkspaceRoot,
   formatWorkspacePath,
 });
+await registerWindowsSoftwareTools(server, { runExecutable, structuredTextResult });
 await registerToolManagerTools(server, {
   resolveWorkspacePath,
   resolveExistingPath,

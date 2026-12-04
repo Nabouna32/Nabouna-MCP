@@ -60,13 +60,14 @@ try {
     "browser_hover", "browser_wait", "browser_evaluate", "browser_snapshot", "browser_screenshot",
     "browser_console", "browser_network", "browser_reload", "browser_back", "browser_forward",
     "browser_set_viewport", "browser_upload", "browser_downloads", "browser_accessibility_audit", "browser_performance", "browser_close",
+    "windows_list_installed_software", "windows_package_manager_status", "windows_list_winget_packages", "windows_search_software", "windows_show_software",
   ];
   const availableTools = new Set(listedTools.tools.map((tool) => tool.name));
   for (const name of expectedTools) assert(availableTools.has(name), `Missing tool: ${name}`);
   record(`Découverte des ${expectedTools.length} outils MCP`);
 
   const serverInfo = await call("server_info");
-  assert.ok(serverInfo.content[0].text.includes('"version": "0.11.0"'));
+  assert.ok(serverInfo.content[0].text.includes('"version": "0.12.0"'));
   record("server_info");
   const serverStatus = await call("server_status");
   assert.equal(serverStatus.structuredContent.supervised, false);
