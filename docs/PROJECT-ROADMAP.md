@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
-- **Version :** 2.2
-- **Mis à jour le :** 2026-12-04 10:11:47 (Europe/Paris)
+- **Version :** 2.3
+- **Mis à jour le :** 2026-12-04 10:13:18 (Europe/Paris)
 
 ## Objectif
 
