@@ -1,6 +1,6 @@
 # Feuille de route — Nabouna-MCP
 
-- **Version :** 1.8
+- **Version :** 1.9
 - **Mis à jour le :** 2026-12-04 09:09:00 (Europe/Paris)
 
 ## Objectif
@@ -16,7 +16,7 @@ Construire un MCP personnel central, indépendant des applications qu'il adminis
 - [x] Ajouter le statut du serveur, la notification MCP tools/list_changed, le wrapper de contrôle et la gestion de la tâche de démarrage Windows.
 - [x] Ajouter la validation de syntaxe PowerShell à la CI Windows.
 - [x] Ajouter les tests d'intégration du superviseur, de surveillance du code et de persistance des racines.
-- [x] Valider Git, PowerShell, npm, Wrangler, Supabase et Playwright depuis un projet externe avec résolution des CLIs locales.
+- [x] Valider Git, PowerShell, npm, Wrangler, Supabase et Playwright depuis un projet externe avec résolution des CLI locales.
 - [ ] Valider le nouveau profil tunnel et le raccordement ChatGPT sans interrompre l'ancien serveur avant le basculement.
 - [ ] Actualiser l'inventaire des outils dans la page ChatGPT et renommer l'application en Nabouna-MCP.
 - [ ] Installer la tâche Windows de démarrage automatique après validation du raccordement.
@@ -28,6 +28,7 @@ Construire un MCP personnel central, indépendant des applications qu'il adminis
 - [ ] Ajouter les opérations Windows : logiciels, fonctionnalités, services, tâches planifiées, périphériques et diagnostics.
 - [x] Ajouter le socle d’inventaire du registre Windows, le statut winget, la liste des paquets, la recherche et la consultation des métadonnées en lecture seule (PR #4).
 - [x] Documenter les cinq outils logiciels existants, leurs paramètres, effets, limites et exemples (guide spécialisé).
+- [ ] Documenter les 85 outils existants dans un catalogue utilisateur complet, organisé par domaine.
 - [ ] Ajouter l’installation, la mise à jour et la désinstallation avec identifiant exact, vérification des métadonnées et accord préalable pour tout téléchargement susceptible de dépasser 1 Go.
 - [ ] Ajouter un registre de machines, utilisateurs et appareils connectés.
 
