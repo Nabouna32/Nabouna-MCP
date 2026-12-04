@@ -75,7 +75,7 @@ test("le MCP conserve un catalogue statique et invoque les modules à la demande
       arguments: {
         module: "editing",
         tool: "read_file_range",
-        arguments: { path: "tests/nabouna-mcp-mcp-inventory.test.mjs", startLine: 1, endLine: 2 },
+        arguments: { path: "tests/nabouna-mcp-inventory.test.mjs", startLine: 1, endLine: 2 },
       },
     });
     assert.ok(!range.isError);
