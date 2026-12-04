@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
-- **Version :** 2.1
-- **Mis à jour le :** 2026-12-04 10:05:40 (Europe/Paris)
+- **Version :** 2.2
+- **Mis à jour le :** 2026-12-04 10:10:46 (Europe/Paris)
 
 ## Objectif
 
@@ -37,7 +37,7 @@ Cette architecture est une cible de conception. Le routage réel entre plusieurs
 
 L'objectif n'est pas de demander au propriétaire de connaître les noms des outils ni de choisir parmi des centaines d'entrées. L'agent doit partir de l'intention et sélectionner les capacités pertinentes.
 
-- [ ] Auditer les 85 outils actuels : doublons, granularité, responsabilités, paramètres, effets, permissions, erreurs et utilité réelle.
+- [ ] Auditer les 86 outils actuels : doublons, granularité, responsabilités, paramètres, effets, permissions, erreurs et utilité réelle.
 - [ ] Définir un catalogue de capacités organisé par machine, domaine, projet, cas d'usage et niveau de risque.
 - [ ] Décrire chaque outil avec des indications claires : quand l'utiliser, prérequis, effets, permissions, risques et résultats.
 - [ ] Concevoir des workflows réutilisables qui enchaînent les outils pour les demandes courantes, sans exposer leur complexité au propriétaire.
@@ -45,22 +45,24 @@ L'objectif n'est pas de demander au propriétaire de connaître les noms des out
 - [ ] Vérifier séparément les possibilités réelles des clients visés : ChatGPT, Codex et clients MCP tiers. Ne pas confondre la découverte dynamique d'une liste d'outils avec une recherche à la demande qui ne charge que les outils utiles.
 - [ ] Mesurer les coûts de contexte, la latence, la précision de sélection et les erreurs avec un catalogue représentatif de plusieurs centaines d'outils.
 - [ ] Conserver des outils explicites et auditables pour les opérations sensibles ; ne pas remplacer aveuglément tout le catalogue par un outil générique opaque.
-- [ ] Documenter les 85 outils existants dans un catalogue utilisateur complet, organisé par domaine.
+- [ ] Documenter les 86 outils existants dans un catalogue utilisateur complet, organisé par domaine.
 
 ## Exécution autonome et tâches longues
 
 L'expérience centrale doit permettre à l'agent d'exécuter le travail et d'en récupérer lui-même les résultats, sans demander au propriétaire de copier des commandes ou de retransmettre les journaux.
 
-- [ ] Auditer les commandes PowerShell, processus et outils existants : exécution synchrone, durée, sortie, code de retour, arrêt et récupération des résultats.
-- [ ] Définir un cycle de vie cohérent des tâches longues : démarrer, recevoir un identifiant, consulter l'état, lire les journaux, attendre, annuler et récupérer les artefacts.
-- [ ] Préserver stdout, stderr, code de sortie, commande, répertoire de travail, horodatages et références des artefacts.
-- [ ] Distinguer sans ambiguïté les états réussi, échoué, en cours, annulé et bloqué.
+- [x] Auditer les commandes PowerShell, processus et outils existants : exécution synchrone, durée, sortie, code de retour, arrêt et récupération des résultats.
+- [x] Définir un cycle de vie cohérent des tâches longues : démarrer, recevoir un identifiant, consulter l'état, lire les journaux, attendre, annuler et récupérer les artefacts.
+- [x] Préserver stdout, stderr, code de sortie, commande, répertoire de travail et horodatages ; les références d'artefacts restent à compléter.
+- [x] Distinguer sans ambiguïté les états réussi, échoué, en cours, annulé et finalisation.
 - [ ] Permettre à l'agent de diagnostiquer une erreur et de poursuivre les corrections autorisées sans intervention manuelle répétitive.
 - [ ] Demander une intervention humaine uniquement lorsqu'elle est réellement nécessaire : UAC, authentification interactive, choix engageant, opération destructive ambiguë ou intervention physique.
 - [ ] Ne jamais annoncer une réussite tant que le processus n'est pas terminé et son résultat vérifié.
 - [ ] Transférer les journaux volumineux et artefacts par des références adaptées plutôt que de saturer le contexte de conversation.
 
 Le MCP Windows n'est pas une sandbox : les commandes héritent des permissions du compte Windows et ne contournent ni UAC, ni ACL, ni authentification, ni licence.
+
+Limite actuelle : les sessions de processus sont conservées en mémoire et ne sont pas restaurées après un redémarrage du serveur MCP. La persistance et la reprise de suivi après redémarrage restent à concevoir.
 
 ## MCP Windows — machine et projets
 
