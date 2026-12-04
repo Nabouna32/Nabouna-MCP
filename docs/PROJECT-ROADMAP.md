@@ -33,7 +33,7 @@ GitHub, Supabase et Cloudflare restent accessibles par leurs connecteurs dédié
 - [x] Reprendre le test d'inventaire statique et d'invocation dynamique.
 - [x] Aligner les scripts npm et la CI sur ces tests.
 - [x] Réécrire le README et la feuille de route autour de cette architecture.
-- [ ] Supprimer les anciens modules et tests devenus orphelins après vérification des références.
+- [x] Supprimer les modules et tests spécialisés Windows ainsi que l'ancien registre multi-racines devenus orphelins.
 - [ ] Vérifier la CI Windows sur le SHA de la PR.
 - [ ] Effectuer les validations réelles depuis le PC et le client ChatGPT Web avant tout basculement du tunnel.
 
