@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import path from "node:path";
 
 const workspace = process.cwd();
+const testConfigRoot = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-test-config-"));
 const client = new Client({ name: "nabouna-mcp-integration-test", version: "1.0.0" });
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [path.resolve("scripts/nabouna-mcp.mjs")],
   cwd: workspace,
+  env: { ...process.env, LOCALAPPDATA: testConfigRoot, HOME: testConfigRoot },
 });
 
 const results = [];
@@ -378,4 +381,5 @@ export async function registerTools(server, context) {
   }
   await client.close();
   await rm(path.resolve("scripts/nabouna-mcp-tools", dynamicModuleName + ".mjs"), { force: true });
+  await rm(testConfigRoot, { recursive: true, force: true });
 }
