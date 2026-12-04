@@ -1,7 +1,7 @@
 # Nabouna-MCP
 
-- **Version :** 1.11
-- **Mis à jour le :** 2026-12-04 10:11:47 (Europe/Paris)
+- **Version :** 1.12
+- **Mis à jour le :** 2026-12-04 10:13:18 (Europe/Paris)
 
 Serveur MCP personnel pour Windows, les projets locaux et les outils de développement. Le serveur fonctionne localement et le tunnel expose son transport MCP à ChatGPT.
 
