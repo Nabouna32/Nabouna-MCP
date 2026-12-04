@@ -1078,7 +1078,7 @@ server.registerTool(
 server.registerTool(
   "wait_process",
   {
-    description: "Attend la fin d'un processus et retourne son état final. Sans timeoutMs, attend sans limite ; avec timeoutMs, retourne l'état courant si le délai expire.",
+    description: "Attend la fin d'un processus et retourne son état final. Sans timeoutMs, le serveur attend sans limite ; le client MCP peut imposer son propre délai. Avec timeoutMs, retourne l'état courant si ce délai expire.",
     inputSchema: z.object({
       id: z.string().uuid(),
       timeoutMs: z.number().int().positive().optional(),
