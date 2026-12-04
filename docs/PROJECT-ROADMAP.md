@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
 - **Version :** 3.0
-- **Mis à jour le :** 2026-12-04 14:27:22 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 14:29:38 (Europe/Paris)
 
 ## Objectif
 
@@ -73,7 +73,8 @@ La CI Windows doit valider au minimum :
 5. Gestion des modules personnalisés et rejet des arguments invalides.
 6. Parcours navigateur Playwright, captures, téléchargements et diagnostics.
 7. Exécution de commandes et suivi des processus.
-8. Audit des dépendances et syntaxe JavaScript/PowerShell.
+8. Test du cycle de vie des processus courts et persistants.
+9. Audit des dépendances et syntaxe JavaScript/PowerShell.
 
 Commandes de validation :
 
@@ -81,6 +82,7 @@ Commandes de validation :
 npm ci
 npm run test:mcp
 npm run test:inventory
+npm run test:processes
 npm audit --audit-level=high
 ```
 
