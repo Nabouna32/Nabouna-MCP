@@ -1,12 +1,16 @@
 param(
     [string]$TunnelClientPath = (Join-Path $env:USERPROFILE "Downloads\tunnel-client-v0.0.22-windows-amd64\tunnel-client.exe"),
-    [string]$Profile = "namesia-local"
+    [string]$Profile = "nabouna-mcp"
 )
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$denoLinkDirectory = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
+if (Test-Path -LiteralPath (Join-Path $denoLinkDirectory "deno.exe") -PathType Leaf) {
+    $env:PATH = "$denoLinkDirectory;$env:PATH"
+}
 
 if (-not (Test-Path -LiteralPath $TunnelClientPath -PathType Leaf)) {
     throw "Executable tunnel-client introuvable : $TunnelClientPath"
@@ -49,7 +53,7 @@ function Write-LogLine {
 }
 
 Write-Host ""
-Write-Host "  NAMESIA  " -ForegroundColor Cyan -NoNewline
+Write-Host "  NABOUNA  " -ForegroundColor Cyan -NoNewline
 Write-Host "MCP TUNNEL" -ForegroundColor White
 Write-Host "  Profil : $Profile" -ForegroundColor DarkGray
 Write-Host "  Heure | niveau | composant | evenement | outil | contexte" -ForegroundColor DarkGray

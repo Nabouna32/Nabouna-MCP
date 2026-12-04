@@ -5,17 +5,17 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import path from "node:path";
 
 const workspace = process.cwd();
-const client = new Client({ name: "namesia-mcp-integration-test", version: "1.0.0" });
+const client = new Client({ name: "nabouna-mcp-integration-test", version: "1.0.0" });
 const transport = new StdioClientTransport({
   command: process.execPath,
-  args: [path.resolve("scripts/namesia-local-mcp.mjs")],
+  args: [path.resolve("scripts/nabouna-mcp.mjs")],
   cwd: workspace,
 });
 
 const results = [];
-const testPath = "scripts/.namesia-mcp-integration-test";
-const movedPath = "docs/.namesia-mcp-integration-test-moved";
-const imagePath = "test-results/.namesia-mcp-image-test.png";
+const testPath = "scripts/.nabouna-mcp-integration-test";
+const movedPath = "docs/.nabouna-mcp-integration-test-moved";
+const imagePath = "test-results/.nabouna-mcp-image-test.png";
 const largePath = `${testPath}/large.txt`;
 let processId;
 let browserSessionId;
@@ -70,7 +70,7 @@ try {
   record("list_files");
 
   await call("create_directory", { path: `${testPath}/nested` });
-  const largeContent = "Namesia MCP large-file validation ".repeat(10000);
+  const largeContent = "Nabouna MCP large-file validation ".repeat(10000);
   await call("write_file", { path: largePath, content: largeContent });
   const largeRead = await call("read_file", { path: largePath });
   assert.equal(largeRead.structuredContent.content, largeContent);
@@ -129,11 +129,11 @@ export async function registerTools(server, context) {
   assert.ok(createdModule.structuredContent.tools.includes("dynamic_echo"));
   const toolsAfterCreate = await client.listTools();
   assert.ok(toolsAfterCreate.tools.some((tool) => tool.name === "dynamic_echo"));
-  const dynamicResult = await call("dynamic_echo", { value: "Namesia" });
+  const dynamicResult = await call("dynamic_echo", { value: "Nabouna" });
   assert.equal(dynamicResult.structuredContent.revision, "v1");
   const updatedModuleSource = dynamicModuleSource.replace('"v1"', '"v2"');
   await call("tool_update", { module: "integration-dynamic", source: updatedModuleSource });
-  const updatedDynamicResult = await call("dynamic_echo", { value: "Namesia" });
+  const updatedDynamicResult = await call("dynamic_echo", { value: "Nabouna" });
   assert.equal(updatedDynamicResult.structuredContent.revision, "v2");
   await call("tool_reload", { module: "integration-dynamic" });
   await call("tool_list");
@@ -173,7 +173,7 @@ export async function registerTools(server, context) {
   assert.equal(playwrightDiagnostic.structuredContent.diagnostics[0].message, "assertion failed");
   record("run_diagnostic avec extraction Playwright");
 
-  const browserHtml = "<!doctype html><html lang='fr'><head><meta name='viewport' content='width=device-width, initial-scale=1'><title>Namesia Browser Test</title></head><body><main><label for='name'>Nom</label><input id='name'><button id='submit'>Valider</button><output id='result' aria-live='polite'></output><label for='file'>Fichier</label><input id='file' type='file'><a id='download' href='data:text/plain,Namesia' download='namesia.txt'>Télécharger</a></main><script>document.querySelector('#submit').addEventListener('click',()=>{document.querySelector('#result').textContent=document.querySelector('#name').value;console.log('browser-clicked')})</script></body></html>";
+  const browserHtml = "<!doctype html><html lang='fr'><head><meta name='viewport' content='width=device-width, initial-scale=1'><title>Nabouna Browser Test</title></head><body><main><label for='name'>Nom</label><input id='name'><button id='submit'>Valider</button><output id='result' aria-live='polite'></output><label for='file'>Fichier</label><input id='file' type='file'><a id='download' href='data:text/plain,Nabouna' download='nabouna.txt'>Télécharger</a></main><script>document.querySelector('#submit').addEventListener('click',()=>{document.querySelector('#result').textContent=document.querySelector('#name').value;console.log('browser-clicked')})</script></body></html>";
   const availableDevices = await call("browser_list_devices");
   assert.ok(availableDevices.structuredContent.devices.some((device) => device.name === "Pixel 7" && device.engine === "chromium"));
   assert.ok(availableDevices.structuredContent.devices.some((device) => device.name === "iPhone 13" && device.engine === "webkit"));
@@ -188,7 +188,7 @@ export async function registerTools(server, context) {
   assert.ok(Object.hasOwn(performance.structuredContent.observedMetrics, "cumulativeLayoutShiftScore"));
   record("émulation mobile Pixel 7 et mesures de performance navigateur");
 
-  const webkitUrl = "data:text/html;charset=utf-8," + encodeURIComponent("<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Namesia WebKit Test</title></head><body>Namesia</body></html>");
+  const webkitUrl = "data:text/html;charset=utf-8," + encodeURIComponent("<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Nabouna WebKit Test</title></head><body>Nabouna</body></html>");
   const webkitBrowser = await call("browser_open", { url: webkitUrl, device: "iPhone 13" });
   webkitSessionId = webkitBrowser.structuredContent.sessionId;
   assert.equal(webkitBrowser.structuredContent.engine, "webkit");
@@ -203,13 +203,13 @@ export async function registerTools(server, context) {
   assert.match(snapshot.structuredContent.text, /Valider/);
   const accessibility = await call("browser_accessibility_audit", { sessionId: browserSessionId });
   assert.equal(accessibility.structuredContent.violations.length, 0);
-  await call("browser_fill", { sessionId: browserSessionId, selector: "#name", value: "Namesia" });
+  await call("browser_fill", { sessionId: browserSessionId, selector: "#name", value: "Nabouna" });
   await call("browser_upload", { sessionId: browserSessionId, selector: "#file", path: largePath });
   const uploaded = await call("browser_evaluate", { sessionId: browserSessionId, script: "document.querySelector('#file').files[0].name" });
   assert.equal(uploaded.structuredContent.value, "large.txt");
   await call("browser_click", { sessionId: browserSessionId, selector: "#submit" });
   const evaluated = await call("browser_evaluate", { sessionId: browserSessionId, script: "document.querySelector('#result').textContent" });
-  assert.equal(evaluated.structuredContent.value, "Namesia");
+  assert.equal(evaluated.structuredContent.value, "Nabouna");
   const consoleEvents = await call("browser_console", { sessionId: browserSessionId });
   assert.ok(consoleEvents.structuredContent.events.some((event) => event.text.includes("browser-clicked")));
   await call("browser_click", { sessionId: browserSessionId, selector: "#download" });
@@ -236,7 +236,7 @@ export async function registerTools(server, context) {
   browserSessionId = undefined;
   record("navigateur Playwright : interaction, upload, download, axe-core, vidéo et trace");
 
-  await call("search_files", { query: "Namesia MCP large-file validation", path: testPath });
+  await call("search_files", { query: "Nabouna MCP large-file validation", path: testPath });
   record("search_files");
 
   await call("move_path", { source: testPath, destination: movedPath });
@@ -280,17 +280,10 @@ export async function registerTools(server, context) {
     record(name);
   }
 
-  const github = await call("github_command", { arguments: ["auth", "status"] });
-  assert.match(github.content.map((item) => item.text ?? "").join("\n"), /Logged in to github.com account Nabouna32/);
-  record("github_command authentifié sans exposer le jeton");
-
-  const githubApi = await call("github_command", {
-    arguments: ["api", "repos/Nabouna32/Namesia", "--jq", ".default_branch"],
-  });
-  assert.equal(githubApi.structuredContent.exitCode, 0);
-  assert.match(githubApi.structuredContent.stdout, /main/);
-  record("gh api");
-
+  const githubVersion = await call("github_command", { arguments: ["--version"] });
+  assert.equal(githubVersion.structuredContent.exitCode, 0, githubVersion.structuredContent.stderr);
+  assert.match(githubVersion.structuredContent.stdout, /gh version/i);
+  record("github_command sans dépendance à une session authentifiée");
   const playwright = await call("playwright_run", { arguments: ["--version"] });
   assert.equal(playwright.structuredContent.exitCode, 0);
   record("playwright_run");
@@ -311,12 +304,16 @@ export async function registerTools(server, context) {
 
   const processSession = await call("start_process", {
     executable: "pwsh.exe",
-    arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'namesia-process-ready'; Start-Sleep -Seconds 30"],
+    arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-process-ready'; Start-Sleep -Seconds 30"],
   });
   processId = processSession.structuredContent.id;
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  const processOutput = await call("read_process_output", { id: processId });
-  assert.match(processOutput.structuredContent.output, /namesia-process-ready/);
+  let processOutput;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    processOutput = await call("read_process_output", { id: processId });
+    if (processOutput.structuredContent.output.includes("nabouna-process-ready")) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.match(processOutput.structuredContent.output, /nabouna-process-ready/);
   await call("list_processes");
   await call("stop_process", { id: processId });
   await new Promise((resolve) => setTimeout(resolve, 300));

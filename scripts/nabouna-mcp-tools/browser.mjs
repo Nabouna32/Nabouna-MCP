@@ -185,7 +185,7 @@ export async function registerTools(server, context) {
     if (collectWebVitals) {
       await browserContext.addInitScript(() => {
         const metrics = { lcpCandidateMs: null, cumulativeLayoutShiftScore: 0, maxEventDurationMs: null, longTaskCount: 0, longTaskDurationMs: 0 };
-        Object.defineProperty(window, "__namesiaPerformanceMetrics", { value: metrics, configurable: false });
+        Object.defineProperty(window, "__nabounaPerformanceMetrics", { value: metrics, configurable: false });
         const supported = PerformanceObserver.supportedEntryTypes;
         if (supported.includes("largest-contentful-paint")) {
           new PerformanceObserver((list) => {
@@ -520,7 +520,7 @@ export async function registerTools(server, context) {
   });
 
   server.registerTool("browser_upload", {
-    description: "Charge un fichier local dans un champ input[type=file] depuis un chemin du dépôt Namesia.",
+    description: "Charge un fichier local dans un champ input[type=file] depuis un chemin du dépôt Nabouna.",
     inputSchema: z.object({
       sessionId: z.string().uuid(),
       selector: z.string().min(1),
@@ -599,7 +599,7 @@ export async function registerTools(server, context) {
               transferSize: entry.transferSize,
             })),
         },
-        observedMetrics: window.__namesiaPerformanceMetrics ? { ...window.__namesiaPerformanceMetrics } : null,
+        observedMetrics: window.__nabounaPerformanceMetrics ? { ...window.__nabounaPerformanceMetrics } : null,
       };
     });
     metrics.resources.largest = metrics.resources.largest.map((resource) => ({

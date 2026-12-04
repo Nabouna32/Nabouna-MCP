@@ -47,7 +47,7 @@ export async function registerTools(server, context) {
     if (typeof module.registerTools !== "function") {
       throw new Error("Le module doit exporter une fonction registerTools(server, context).");
     }
-    const sandbox = new McpServer({ name: "namesia-module-validation", version: "1.0.0" });
+    const sandbox = new McpServer({ name: "nabouna-module-validation", version: "1.0.0" });
     const handles = await captureRegistration(sandbox, () => module.registerTools(sandbox, context));
     if (handles.length === 0) throw new Error("Le module n'a enregistré aucun outil.");
     const names = handles.map((item) => item.name);
