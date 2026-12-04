@@ -307,8 +307,12 @@ export async function registerTools(server, context) {
     arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-process-ready'; Start-Sleep -Seconds 30"],
   });
   processId = processSession.structuredContent.id;
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  const processOutput = await call("read_process_output", { id: processId });
+  let processOutput;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    processOutput = await call("read_process_output", { id: processId });
+    if (processOutput.structuredContent.output.includes("nabouna-process-ready")) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
   assert.match(processOutput.structuredContent.output, /nabouna-process-ready/);
   await call("list_processes");
   await call("stop_process", { id: processId });
