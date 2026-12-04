@@ -47,5 +47,7 @@ jobs:
           }
       - name: Tester les outils MCP
         run: npm run test:mcp
+      - name: Tester les outils Windows
+        run: npm run test:windows-software
       - name: Tester le superviseur Windows
         run: npm run test:supervisor
