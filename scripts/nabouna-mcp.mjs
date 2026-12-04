@@ -64,6 +64,10 @@ function processSessionSnapshot(session) {
 function isProcessActive(session) {
   return session.state === "starting" || session.state === "running";
 }
+
+function isProcessComplete(session) {
+  return session.state === "succeeded" || session.state === "failed" || session.state === "cancelled";
+}
 const BUILTIN_TOOL_NAMES = ["server_info", "server_status", "server_restart", "server_refresh_tools", "server_autostart_status", "server_install_autostart", "server_remove_autostart", "workspace_list_roots", "workspace_add_root", "workspace_remove_root", "workspace_discover_drives", "list_files", "read_file", "write_file", "delete_file", "delete_path", "move_path", "create_directory", "search_files", "run_powershell", "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show", "git_command", "github_command", "run_command", "start_process", "list_processes", "read_process_output", "wait_process", "stop_process", "forget_process", "npm_command", "wrangler_command", "deno_command", "supabase_command", "playwright_run", "read_image", "read_file_range", "replace_in_file", "apply_patch", "checkpoint_create", "checkpoint_seal", "checkpoint_restore", "checkpoint_redo", "checkpoint_list", "tool_create", "tool_update", "tool_reload", "tool_remove", "tool_list", "windows_list_installed_software", "windows_package_manager_status", "windows_list_winget_packages", "windows_search_software", "windows_show_software"];
 const EXTENSION_TOOL_NAMES = ["run_diagnostic", "browser_list_devices", "browser_open", "browser_navigate", "browser_new_tab", "browser_list_tabs", "browser_select_tab", "browser_click", "browser_fill", "browser_select", "browser_press", "browser_hover", "browser_wait", "browser_evaluate", "browser_snapshot", "browser_screenshot", "browser_console", "browser_network", "browser_reload", "browser_back", "browser_forward", "browser_set_viewport", "browser_upload", "browser_downloads", "browser_accessibility_audit", "browser_performance", "browser_close"];
 
@@ -986,7 +990,6 @@ server.registerTool(
     for (const stream of [logStream, stdoutLogStream, stderrLogStream]) {
       stream.on("error", (error) => {
         session.error = error.message;
-        session.state = "failed";
       });
     }
     child.once("spawn", () => {
@@ -995,15 +998,12 @@ server.registerTool(
     });
     child.once("error", (error) => {
       session.error = error.message;
-      session.state = "failed";
     });
     child.once("close", (code, signal) => {
       session.exitCode = code;
       session.signal = signal;
       session.finishedAt = new Date().toISOString();
-      if (session.stopRequested) session.state = "cancelled";
-      else if (session.error !== null || signal !== null || code !== 0) session.state = "failed";
-      else session.state = "succeeded";
+      session.state = "finalizing";
       logStream.end();
       void Promise.allSettled([
         finished(logStream),
@@ -1013,8 +1013,10 @@ server.registerTool(
         const failedStream = results.find((result) => result.status === "rejected");
         if (failedStream !== undefined) {
           session.error = failedStream.reason instanceof Error ? failedStream.reason.message : String(failedStream.reason);
-          session.state = "failed";
         }
+        if (session.stopRequested) session.state = "cancelled";
+        else if (session.error !== null || signal !== null || code !== 0) session.state = "failed";
+        else session.state = "succeeded";
         resolveCompletion(processSessionSnapshot(session));
       });
     });
@@ -1078,7 +1080,7 @@ server.registerTool(
   async ({ id, timeoutMs }) => {
     const session = processSessions.get(id);
     if (!session) throw new Error("Session de processus inconnue.");
-    if (!isProcessActive(session)) return structuredTextResult(processSessionSnapshot(session));
+    if (isProcessComplete(session)) return structuredTextResult(processSessionSnapshot(session));
     if (timeoutMs === undefined) {
       return structuredTextResult(await session.completion);
     }
@@ -1105,6 +1107,10 @@ server.registerTool(
   async ({ id }) => {
     const session = processSessions.get(id);
     if (!session) throw new Error("Session de processus inconnue.");
+    if (session.state === "finalizing") {
+      const finalState = await session.completion;
+      return structuredTextResult({ ...finalState, stopped: finalState.state === "cancelled" });
+    }
     if (!isProcessActive(session)) {
       return structuredTextResult({ ...processSessionSnapshot(session), stopped: false });
     }
@@ -1134,6 +1140,7 @@ server.registerTool(
     if (isProcessActive(session)) {
       throw new Error("Le processus tourne encore ; arrête-le avant de supprimer sa session.");
     }
+    if (session.state === "finalizing") await session.completion;
     await Promise.all([
       rm(session.logPath, { force: false }),
       rm(session.stdoutLogPath, { force: false }),
