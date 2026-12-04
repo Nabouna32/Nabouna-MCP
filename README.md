@@ -1,7 +1,7 @@
 # Nabouna-MCP
 
 - **Version :** 2.0
-- **Mis à jour le :** 2026-12-04 14:23:25 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 14:27:22 (Europe/Paris)
 
 Serveur MCP local généraliste, utilisable depuis ChatGPT Web pour agir sur les projets et l'environnement de développement de la machine hôte.
 
