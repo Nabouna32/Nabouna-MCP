@@ -87,7 +87,7 @@ async function resolveWinget(runExecutable) {
 function normalizeInventory(entries) {
   const unique = new Map();
   for (const entry of entries) {
-    const key = [entry.scope, entry.name, entry.version, entry.publisher].map((value) => String(value ?? "").trim().toLocaleLowerCase()).join("|");
+    const key = [entry.scope, entry.registryId].map((value) => String(value ?? "").trim().toLocaleLowerCase()).join("|");
     const current = unique.get(key);
     if (current === undefined) {
       unique.set(key, {
