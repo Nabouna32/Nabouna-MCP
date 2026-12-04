@@ -60,7 +60,7 @@ if ($null -eq $command) {
 }
 $versionOutput = & $command.Source --version
 if ($LASTEXITCODE -ne 0) { throw "winget --version a échoué avec le code $LASTEXITCODE." }
-[pscustomobject]@{ available = $true; path = $command.Source; version = ($versionOutput -join "`n").Trim() } | ConvertTo-Json -Compress
+[pscustomobject]@{ available = $true; path = $command.Source; version = ($versionOutput -join [Environment]::NewLine).Trim() } | ConvertTo-Json -Compress
 `;
 
 function parseJsonOutput(result, label) {
