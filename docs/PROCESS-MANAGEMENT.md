@@ -1,7 +1,7 @@
 # Guide des commandes et processus locaux
 
 - **Version :** 1.0
-- **Mis à jour le :** 2026-12-04 10:10:46 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 10:11:47 (Europe/Paris)
 
 Ce guide explique comment demander à Nabouna-MCP d'exécuter une commande, de suivre un processus long et de récupérer ses journaux sans que le propriétaire ait à ouvrir PowerShell ou à copier les sorties dans la conversation.
 
