@@ -19,7 +19,8 @@ test("le MCP suit les processus courts et persistants", async () => {
   async function findProcess(id) {
     const result = await client.callTool({ name: "list_processes", arguments: {} });
     assert.ok(!result.isError);
-    return result.structuredContent.find((session) => session.id === id);
+    const sessions = JSON.parse(result.content.map((item) => item.text ?? "").join("\n"));
+    return sessions.find((session) => session.id === id);
   }
 
   async function waitForExit(id) {
