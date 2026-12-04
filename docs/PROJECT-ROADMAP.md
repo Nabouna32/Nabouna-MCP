@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
-- **Version :** 1.1
-- **Mis à jour le :** 2026-12-04 04:38:33 (Europe/Paris)
+- **Version :** 1.2
+- **Mis à jour le :** 2026-12-04 04:41:51 (Europe/Paris)
 
 ## Objectif
 
@@ -9,11 +9,13 @@ Construire un MCP personnel central, indépendant des applications qu'il adminis
 
 ## État de la migration
 
-- [x] Créer le dépôt indépendant Nabouna32/Nabouna-MCP.
+- [x] Créer le dépôt indépendant Nabouna32/Nabouna-MCP et le rendre public après audit.
 - [x] Extraire une copie indépendante du MCP 0.10.0 et de ses 70 outils.
 - [x] Créer un manifeste npm propre au MCP.
-- [x] Valider le socle par GitHub Actions sur le SHA `274dee67dbb71aa52b02fcb096d5ad020560a252` (run `47260468523`).
-- [ ] Auditer le dépôt et son historique avant publication publique.
+- [x] Auditer l'historique avec Gitleaks 8.30.1 : 8 commits analysés, aucune détection ; GitHub Secret Scanning : 0 alerte.
+- [x] Activer Secret Scanning et Push Protection sur GitHub.
+- [x] Protéger `main` : PR obligatoire, CI `Tests MCP sur Windows` requise, historique linéaire, pas de force push ni suppression.
+- [x] Valider le socle par GitHub Actions sur le SHA `743c6a761513c2d4aa214c51b8e49102600752c6` (run `47260804468`).
 - [ ] Reconfigurer le serveur pour un accès multi-disques et multi-projets avec des chemins explicites.
 - [ ] Ajouter la configuration persistante des espaces de travail et des machines/appareils.
 - [ ] Construire le manifeste de poste Windows et le processus de reconstruction après formatage.
