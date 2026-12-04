@@ -1111,7 +1111,9 @@ server.registerTool(
     if (!session) throw new Error("Session de processus inconnue.");
     if (session.state === "finalizing") {
       const finalState = await session.completion;
-      return structuredTextResult({ ...finalState, stopped: finalState.state === "cancelled" });
+      if (session.stopConfirmed && finalState.state !== "cancelled") session.state = "cancelled";
+      const currentState = processSessionSnapshot(session);
+      return structuredTextResult({ ...currentState, stopped: session.stopConfirmed && currentState.state === "cancelled" });
     }
     if (!isProcessActive(session)) {
       return structuredTextResult({ ...processSessionSnapshot(session), stopped: false });
