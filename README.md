@@ -1,6 +1,6 @@
 # Nabouna-MCP
 
-- **Version :** 1.9
+- **Version :** 1.10
 - **Mis à jour le :** 2026-12-04 10:05:40 (Europe/Paris)
 
 Serveur MCP personnel pour Windows, les projets locaux et les outils de développement. Le serveur fonctionne localement et le tunnel expose son transport MCP à ChatGPT.
@@ -56,7 +56,7 @@ npx playwright install chromium webkit
 npm start
 ```
 
-`npm start` lance le superviseur et le profil tunnel `nabouna-mcp`. Le profil et ses identifiants sont conservés dans `%APPDATA%\\tunnel-client`, jamais dans Git.
+`npm start` lance le superviseur et le profil tunnel `nabouna-mcp`. Le profil et ses identifiants sont conservés dans `%APPDATA%\tunnel-client`, jamais dans Git.
 
 Pour lancer le serveur seul en mode développement, sans tunnel ni superviseur :
 
