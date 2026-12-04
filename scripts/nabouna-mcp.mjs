@@ -1046,6 +1046,7 @@ server.registerTool(
   async ({ id, clear }) => {
     const session = processSessions.get(id);
     if (!session) throw new Error("Session de processus inconnue.");
+    if (session.state === "finalizing") await session.completion;
     const [output, stdout, stderr] = await Promise.all([
       readFile(session.logPath, "utf8"),
       readFile(session.stdoutLogPath, "utf8"),
@@ -1117,9 +1118,20 @@ server.registerTool(
     session.stopRequested = true;
     if (process.platform === "win32" && session.pid !== null) {
       const result = await runExecutable("taskkill.exe", ["/PID", String(session.pid), "/T", "/F"]);
-      if (result.exitCode !== 0) throw new Error(result.stderr || result.stdout || "Échec de l'arrêt de l'arbre de processus.");
+      if (result.exitCode !== 0) {
+        session.stopRequested = false;
+        if (session.state === "finalizing" || isProcessComplete(session)) {
+          const finalState = await session.completion;
+          return structuredTextResult({ ...finalState, stopped: false });
+        }
+        throw new Error(result.stderr || result.stdout || "Échec de l'arrêt de l'arbre de processus.");
+      }
     } else {
-      session.child.kill("SIGTERM");
+      const killed = session.child.kill("SIGTERM");
+      if (!killed && isProcessActive(session)) {
+        session.stopRequested = false;
+        throw new Error("Le processus n'a pas accepté la demande d'arrêt.");
+      }
     }
     const finalState = await session.completion;
     return structuredTextResult({ ...finalState, stopped: finalState.state === "cancelled" });
