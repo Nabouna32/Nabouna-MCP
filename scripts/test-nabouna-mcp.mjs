@@ -407,7 +407,8 @@ export async function registerTools(server, context) {
   assert.match(processOutput.structuredContent.stdout, /nabouna-process-ready/);
   assert.match(processOutput.structuredContent.stderr, /nabouna-process-error/);
   const activeProcesses = await call("list_processes");
-  assert.equal(activeProcesses.structuredContent.find((session) => session.id === processId).state, "running");
+  const activeProcessList = JSON.parse(activeProcesses.content[0].text);
+  assert.equal(activeProcessList.find((session) => session.id === processId).state, "running");
   const timedWait = await call("wait_process", { id: processId, timeoutMs: 100 });
   assert.equal(timedWait.structuredContent.timedOut, true);
   assert.equal(timedWait.structuredContent.state, "running");
