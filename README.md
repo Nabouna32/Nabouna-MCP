@@ -1,7 +1,7 @@
 # Nabouna-MCP
 
-- **Version :** 1.10
-- **Mis à jour le :** 2026-12-04 10:05:40 (Europe/Paris)
+- **Version :** 1.12
+- **Mis à jour le :** 2026-12-04 10:13:18 (Europe/Paris)
 
 Serveur MCP personnel pour Windows, les projets locaux et les outils de développement. Le serveur fonctionne localement et le tunnel expose son transport MCP à ChatGPT.
 
@@ -29,7 +29,7 @@ Architecture technique actuelle du nœud Windows :
 
 Le dépôt indépendant reprend la base MCP 0.10.0 extraite de Namesia. Le serveur historique reste actif dans son dépôt d'origine jusqu'à validation complète de la migration et du raccordement ChatGPT.
 
-Le serveur expose 85 outils intégrés, navigateur, diagnostic et inventaire Windows. Les opérations Windows utilisent les permissions réelles du compte qui lance le serveur. PowerShell et les commandes locales disposent des permissions du compte Windows qui lance le serveur ; le MCP n'est pas une sandbox.
+Le serveur expose 86 outils intégrés, navigateur, diagnostic et inventaire Windows. Les opérations Windows utilisent les permissions réelles du compte qui lance le serveur. PowerShell et les commandes locales disposent des permissions du compte Windows qui lance le serveur ; le MCP n'est pas une sandbox.
 
 Le PC doit être allumé, la session Windows ouverte et le serveur local démarré pour que les outils locaux fonctionnent. Le dépôt GitHub ne maintient pas le PC allumé et ne fournit pas un accès distant lorsque celui-ci est éteint.
 
@@ -76,6 +76,14 @@ La page ChatGPT de l'application MCP propose aussi le bouton **Actualiser les ou
 
 `server_install_autostart` installe une tâche Windows à l'ouverture de session ; `server_autostart_status` et `server_remove_autostart` permettent de la gérer. Cette tâche n'est installée qu'après validation du raccordement au nouveau profil.
 
+## Processus et tâches longues
+
+`run_powershell` et `run_command` exécutent une commande directement et attendent son résultat. Pour une compilation ou un serveur de développement, `start_process` démarre une tâche suivie par identifiant. `list_processes`, `read_process_output`, `wait_process`, `stop_process` et `forget_process` permettent de consulter son état, récupérer les journaux stdout/stderr, attendre sa fin, l'arrêter et nettoyer sa session.
+
+**Guide détaillé :** [Comprendre les commandes et le suivi des processus](docs/PROCESS-MANAGEMENT.md).
+
+Limite actuelle : les sessions sont conservées en mémoire et ne sont pas restaurées après un redémarrage du serveur MCP ; les journaux sont temporaires. Cette limite doit être prise en compte avant d'affirmer qu'une tâche reste suivie après un redémarrage.
+
 ## Tests et CI
 
 ```powershell
@@ -105,7 +113,7 @@ Le registre ne détecte pas nécessairement les applications portables ou les lo
 
 ## Catalogue complet des outils
 
-Les 85 outils couvrent plusieurs domaines : fichiers et espaces de travail, commandes et processus, Git et GitHub, navigateurs, diagnostics, modules MCP dynamiques, supervision et gestion Windows. Le guide logiciel ci-dessus ne documente que les cinq outils logiciels actuellement disponibles. **Le catalogue utilisateur complet, avec une fiche simple pour chaque outil, reste à construire** ; il sera ajouté par domaine sans prétendre que les outils non documentés sont déjà expliqués.
+Les 86 outils couvrent plusieurs domaines : fichiers et espaces de travail, commandes et processus, Git et GitHub, navigateurs, diagnostics, modules MCP dynamiques, supervision et gestion Windows. Le guide logiciel ci-dessus ne documente que les cinq outils logiciels actuellement disponibles. **Le catalogue utilisateur complet, avec une fiche simple pour chaque outil, reste à construire** ; il sera ajouté par domaine sans prétendre que les outils non documentés sont déjà expliqués.
 
 ## Reconstruction du poste
 
@@ -118,4 +126,5 @@ Les secrets et identifiants restent dans un coffre distinct. Les licences, activ
 - [Règles du dépôt et obligation de documentation](AGENTS.md)
 - [Contrat coopératif](docs/COOP-CONTRACT.md)
 - [Contrat autonome](docs/AUTONOMOUS-CONTRACT.md)
+- [Guide des commandes et du suivi des processus](docs/PROCESS-MANAGEMENT.md)
 - [Feuille de route](docs/PROJECT-ROADMAP.md)

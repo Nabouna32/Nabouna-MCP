@@ -50,7 +50,7 @@ try {
     "delete_path", "move_path", "create_directory", "search_files", "run_powershell",
     "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show",
     "git_command", "github_command", "run_command", "start_process", "list_processes",
-    "read_process_output", "stop_process", "forget_process", "npm_command",
+    "read_process_output", "wait_process", "stop_process", "forget_process", "npm_command",
     "wrangler_command", "deno_command", "supabase_command", "playwright_run", "read_image",
     "read_file_range", "replace_in_file", "apply_patch", "checkpoint_create", "checkpoint_seal",
     "checkpoint_restore", "checkpoint_redo", "checkpoint_list",
@@ -394,22 +394,57 @@ export async function registerTools(server, context) {
 
   const processSession = await call("start_process", {
     executable: "pwsh.exe",
-    arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-process-ready'; Start-Sleep -Seconds 30"],
+    arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-process-ready'; [Console]::Error.WriteLine('nabouna-process-error'); Start-Sleep -Seconds 30"],
   });
   processId = processSession.structuredContent.id;
+  assert.equal(processSession.structuredContent.logAvailable, true);
   let processOutput;
   for (let attempt = 0; attempt < 100; attempt += 1) {
     processOutput = await call("read_process_output", { id: processId });
-    if (processOutput.structuredContent.output.includes("nabouna-process-ready")) break;
+    if (processOutput.structuredContent.stdout.includes("nabouna-process-ready")) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  assert.match(processOutput.structuredContent.output, /nabouna-process-ready/);
-  await call("list_processes");
-  await call("stop_process", { id: processId });
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.match(processOutput.structuredContent.stdout, /nabouna-process-ready/);
+  assert.match(processOutput.structuredContent.stderr, /nabouna-process-error/);
+  const activeProcesses = await call("list_processes");
+  const activeProcessList = JSON.parse(activeProcesses.content[0].text);
+  assert.equal(activeProcessList.find((session) => session.id === processId).state, "running");
+  const timedWait = await call("wait_process", { id: processId, timeoutMs: 100 });
+  assert.equal(timedWait.structuredContent.timedOut, true);
+  assert.equal(timedWait.structuredContent.state, "running");
+  const stoppedProcess = await call("stop_process", { id: processId });
+  assert.equal(stoppedProcess.structuredContent.state, "cancelled");
+  assert.equal(stoppedProcess.structuredContent.running, false);
+  assert.ok(stoppedProcess.structuredContent.finishedAt);
   await call("forget_process", { id: processId });
   processId = undefined;
-  record("start_process, list_processes, read_process_output, stop_process et forget_process");
+
+  const successfulSession = await call("start_process", {
+    executable: "pwsh.exe",
+    arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-process-success'; [Console]::Error.WriteLine('nabouna-process-success-error'); exit 0"],
+  });
+  processId = successfulSession.structuredContent.id;
+  const successfulProcess = await call("wait_process", { id: processId });
+  assert.equal(successfulProcess.structuredContent.state, "succeeded");
+  assert.equal(successfulProcess.structuredContent.exitCode, 0);
+  assert.ok(successfulProcess.structuredContent.finishedAt);
+  const successfulOutput = await call("read_process_output", { id: processId });
+  assert.match(successfulOutput.structuredContent.stdout, /nabouna-process-success/);
+  assert.match(successfulOutput.structuredContent.stderr, /nabouna-process-success-error/);
+  await call("forget_process", { id: processId });
+  processId = undefined;
+
+  const failedSession = await call("start_process", {
+    executable: "pwsh.exe",
+    arguments: ["-NoLogo", "-NoProfile", "-Command", "exit 7"],
+  });
+  processId = failedSession.structuredContent.id;
+  const failedProcess = await call("wait_process", { id: processId });
+  assert.equal(failedProcess.structuredContent.state, "failed");
+  assert.equal(failedProcess.structuredContent.exitCode, 7);
+  await call("forget_process", { id: processId });
+  processId = undefined;
+  record("cycle de vie des processus, attente, arrêt confirmé, code de sortie et journaux stdout/stderr séparés");
 
   console.log(`\n${results.length} vérifications réussies.`);
 } finally {
@@ -426,6 +461,7 @@ export async function registerTools(server, context) {
   for (const downloadPath of browserDownloadPaths) await rm(downloadPath, { force: true });
   if (processId) {
     await client.callTool({ name: "stop_process", arguments: { id: processId } });
+    await client.callTool({ name: "forget_process", arguments: { id: processId } });
   }
   await client.close();
   await rm(testAppData, { recursive: true, force: true });
