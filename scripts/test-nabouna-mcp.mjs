@@ -459,6 +459,7 @@ export async function registerTools(server, context) {
   for (const downloadPath of browserDownloadPaths) await rm(downloadPath, { force: true });
   if (processId) {
     await client.callTool({ name: "stop_process", arguments: { id: processId } });
+    await client.callTool({ name: "forget_process", arguments: { id: processId } });
   }
   await client.close();
   await rm(testAppData, { recursive: true, force: true });
