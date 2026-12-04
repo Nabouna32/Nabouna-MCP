@@ -1,6 +1,6 @@
 {
   "name": "nabouna-mcp",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "license": "MIT",
   "description": "Serveur MCP local multi-projets, catalogue dynamique et exécution des outils",
@@ -9,13 +9,14 @@
   },
   "type": "module",
   "scripts": {
-    "mcp": "node scripts/nabouna-mcp.mjs",
+    "mcp": "node scripts/run-nabouna-mcp.mjs",
     "test:mcp": "node scripts/test-nabouna-mcp.mjs",
     "start": "pwsh -NoLogo -NoProfile -File scripts/start-nabouna-tunnel.ps1",
     "supervisor": "node scripts/supervisor.mjs",
     "test:supervisor": "node scripts/test-supervisor.mjs",
     "test:inventory": "node --test tests/nabouna-mcp-inventory.test.mjs",
-    "test:processes": "node --test tests/nabouna-mcp-processes.test.mjs"
+    "test:processes": "node --test tests/nabouna-mcp-processes.test.mjs",
+    "test:security": "node --test tests/nabouna-mcp-security.test.mjs"
   },
   "dependencies": {
     "@axe-core/playwright": "4.14.1",

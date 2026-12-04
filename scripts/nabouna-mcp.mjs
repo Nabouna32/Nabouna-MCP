@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
+import { finished } from "node:stream/promises";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import { registerTools as registerWorkspaceTools } from "./nabouna-mcp-tools/wor
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const INITIAL_WORKSPACE_ROOT = await realpath(path.resolve(SCRIPT_DIRECTORY, ".."));
 let WORKSPACE_ROOT = INITIAL_WORKSPACE_ROOT;
-const SERVER_VERSION = "0.14.0";
+const SERVER_VERSION = "0.15.0";
 const registeredToolNames = new Set();
 
 const EXCLUDED_DIRECTORIES = new Set([
@@ -31,6 +32,38 @@ const EXCLUDED_DIRECTORIES = new Set([
 const PROCESS_LOG_DIRECTORY = path.join(tmpdir(), "nabouna-mcp-processes");
 const NPM_CLI_PATH = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
 const processSessions = new Map();
+
+function processSessionSnapshot(session) {
+  return {
+    id: session.id,
+    executable: session.executable,
+    arguments: session.arguments,
+    workingDirectory: session.cwd === session.workspaceRoot ? "." : path.relative(session.workspaceRoot, session.cwd),
+    pid: session.pid,
+    logAvailable: true,
+    state: session.state,
+    running: session.state === "starting" || session.state === "running",
+    exitCode: session.exitCode,
+    signal: session.signal,
+    error: session.error,
+    startedAt: session.startedAt,
+    spawnedAt: session.spawnedAt,
+    finishedAt: session.finishedAt,
+  };
+}
+
+function isProcessActive(session) {
+  return session.state === "starting" || session.state === "running";
+}
+
+function isProcessComplete(session) {
+  return session.state === "succeeded" || session.state === "failed" || session.state === "cancelled";
+}
+
+function releaseProcessStopRequest(session) {
+  session.stopRequested = false;
+  if (session.state === "starting" && session.spawnedAt !== null) session.state = "running";
+}
 await mkdir(PROCESS_LOG_DIRECTORY, { recursive: true });
 
 function isInsideWorkspace(candidate) {
@@ -626,15 +659,19 @@ server.registerTool(
 server.registerTool(
   "run_powershell",
   {
-    description: "Exécute librement une commande PowerShell 7 sur cette machine, depuis la racine du workspace actif. Aucun délai ni plafond de sortie par défaut. Les commandes peuvent accéder à l'ensemble de la machine.",
+    description: "Exécute librement une commande PowerShell 7 sur cette machine depuis le dossier de travail sélectionné dans le workspace actif. Aucun délai ni plafond de sortie par défaut. Les commandes peuvent accéder à l'ensemble de la machine.",
     inputSchema: z.object({
       command: z.string().min(1),
+      workingDirectory: z.string().default("."),
       timeoutMs: z.number().int().positive().optional(),
     }),
   },
-  async ({ command, timeoutMs }) => {
+  async ({ command, workingDirectory, timeoutMs }) => {
+    const cwd = await resolveExistingPath(workingDirectory);
+    const directoryInfo = await stat(cwd);
+    if (!directoryInfo.isDirectory()) throw new Error("Le répertoire de travail doit être un dossier.");
     const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command];
-    const options = timeoutMs === undefined ? {} : { timeoutMs };
+    const options = { cwd, ...(timeoutMs === undefined ? {} : { timeoutMs }) };
     const result = await runExecutable("pwsh.exe", args, options);
     return structuredTextResult(result);
   },
@@ -787,7 +824,7 @@ server.registerTool(
 server.registerTool(
   "start_process",
   {
-    description: "Démarre un processus local persistant (serveur Next.js, Wrangler, tests, watchers) et conserve ses sorties dans un journal consultable.",
+    description: "Démarre un processus local persistant avec un identifiant, un état suivi et des journaux stdout/stderr consultables séparément.",
     inputSchema: z.object({
       executable: z.string().min(1),
       arguments: z.array(z.string()).default([]),
@@ -801,7 +838,9 @@ server.registerTool(
     if (!info.isDirectory()) throw new Error("Le répertoire de travail doit être un dossier.");
     const id = randomUUID();
     const logPath = path.join(PROCESS_LOG_DIRECTORY, `${id}.log`);
-    await writeFile(logPath, "");
+    const stdoutLogPath = path.join(PROCESS_LOG_DIRECTORY, `${id}.stdout.log`);
+    const stderrLogPath = path.join(PROCESS_LOG_DIRECTORY, `${id}.stderr.log`);
+    await Promise.all([writeFile(logPath, ""), writeFile(stdoutLogPath, ""), writeFile(stderrLogPath, "")]);
     const child = spawn(executable, commandArguments, {
       cwd,
       env: environment === undefined ? process.env : { ...process.env, ...environment },
@@ -809,66 +848,87 @@ server.registerTool(
       stdio: ["ignore", "pipe", "pipe"],
     });
     const logStream = createWriteStream(logPath, { flags: "a" });
+    const stdoutLogStream = createWriteStream(stdoutLogPath, { flags: "a" });
+    const stderrLogStream = createWriteStream(stderrLogPath, { flags: "a" });
+    child.stdout.pipe(stdoutLogStream);
     child.stdout.pipe(logStream, { end: false });
+    child.stderr.pipe(stderrLogStream);
     child.stderr.pipe(logStream, { end: false });
+
+    let resolveCompletion;
+    const completion = new Promise((resolve) => {
+      resolveCompletion = resolve;
+    });
     const session = {
       id,
       executable,
       arguments: commandArguments,
       cwd,
-      pid: child.pid ?? null,
+      workspaceRoot: WORKSPACE_ROOT,
+      pid: child.pid,
       child,
       logPath,
+      stdoutLogPath,
+      stderrLogPath,
+      completion,
       startedAt: new Date().toISOString(),
+      spawnedAt: null,
+      finishedAt: null,
+      state: "starting",
       exitCode: null,
       signal: null,
       error: null,
+      stopRequested: false,
+      stopConfirmed: false,
     };
     processSessions.set(id, session);
+
+    for (const stream of [logStream, stdoutLogStream, stderrLogStream]) {
+      stream.on("error", (error) => {
+        session.error = error.message;
+      });
+    }
+    child.once("spawn", () => {
+      session.spawnedAt = new Date().toISOString();
+      if (!session.stopRequested) session.state = "running";
+    });
     child.once("error", (error) => {
       session.error = error.message;
-      logStream.end();
     });
     child.once("close", (code, signal) => {
       session.exitCode = code;
       session.signal = signal;
+      session.finishedAt = new Date().toISOString();
+      session.state = "finalizing";
       logStream.end();
+      void Promise.allSettled([finished(logStream), finished(stdoutLogStream), finished(stderrLogStream)]).then((results) => {
+        const failedStream = results.find((result) => result.status === "rejected");
+        if (failedStream !== undefined) {
+          session.error = failedStream.reason instanceof Error ? failedStream.reason.message : String(failedStream.reason);
+        }
+        if (session.stopConfirmed) session.state = "cancelled";
+        else if (session.error !== null || signal !== null || code !== 0) session.state = "failed";
+        else session.state = "succeeded";
+        resolveCompletion(processSessionSnapshot(session));
+      });
     });
-    return structuredTextResult({
-      id,
-      pid: session.pid,
-      executable,
-      arguments: commandArguments,
-      workingDirectory: path.relative(WORKSPACE_ROOT, cwd) || ".",
-      logAvailable: true,
-    });
+    return structuredTextResult(processSessionSnapshot(session));
   },
 );
 
 server.registerTool(
   "list_processes",
   {
-    description: "Liste les processus persistants démarrés par le MCP, leur état et leur PID.",
+    description: "Liste les processus démarrés par le MCP avec leur état, leur PID et leurs horodatages.",
     inputSchema: z.object({}),
   },
-  async () => structuredTextResult([...processSessions.values()].map((session) => ({
-    id: session.id,
-    executable: session.executable,
-    arguments: session.arguments,
-    workingDirectory: path.relative(WORKSPACE_ROOT, session.cwd) || ".",
-    pid: session.pid,
-    running: session.exitCode === null && session.error === null,
-    exitCode: session.exitCode,
-    signal: session.signal,
-    error: session.error,
-    startedAt: session.startedAt,
-  }))),
+  async () => structuredTextResult([...processSessions.values()].map(processSessionSnapshot)),
 );
 
 server.registerTool(
   "read_process_output",
   {
-    description: "Lit sans plafond le journal stdout/stderr d'un processus MCP ; peut vider le journal après lecture.",
+    description: "Lit les journaux complets d'un processus : sortie combinée et flux stdout/stderr séparés. Peut vider les trois journaux après lecture.",
     inputSchema: z.object({
       id: z.string().uuid(),
       clear: z.boolean().default(false),
@@ -877,16 +937,54 @@ server.registerTool(
   async ({ id, clear }) => {
     const session = processSessions.get(id);
     if (!session) throw new Error("Session de processus inconnue.");
-    const output = await readFile(session.logPath, "utf8");
-    if (clear) await writeFile(session.logPath, "");
-    return structuredTextResult({ id, output, cleared: clear });
+    if (session.state === "finalizing") await session.completion;
+    const [output, stdout, stderr] = await Promise.all([
+      readFile(session.logPath, "utf8"),
+      readFile(session.stdoutLogPath, "utf8"),
+      readFile(session.stderrLogPath, "utf8"),
+    ]);
+    if (clear) {
+      await Promise.all([
+        writeFile(session.logPath, ""),
+        writeFile(session.stdoutLogPath, ""),
+        writeFile(session.stderrLogPath, ""),
+      ]);
+    }
+    return structuredTextResult({ ...processSessionSnapshot(session), output, stdout, stderr, cleared: clear });
+  },
+);
+
+server.registerTool(
+  "wait_process",
+  {
+    description: "Attend la fin d'un processus et retourne son état final. Sans timeoutMs, le serveur attend sans limite ; le client MCP peut imposer son propre délai. Avec timeoutMs, retourne l'état courant si ce délai expire.",
+    inputSchema: z.object({
+      id: z.string().uuid(),
+      timeoutMs: z.number().int().positive().optional(),
+    }),
+  },
+  async ({ id, timeoutMs }) => {
+    const session = processSessions.get(id);
+    if (!session) throw new Error("Session de processus inconnue.");
+    if (isProcessComplete(session)) return structuredTextResult(processSessionSnapshot(session));
+    if (timeoutMs === undefined) return structuredTextResult(await session.completion);
+    let timeout;
+    const result = await Promise.race([
+      session.completion,
+      new Promise((resolve) => {
+        timeout = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]);
+    if (timeout !== undefined) clearTimeout(timeout);
+    if (result === null) return structuredTextResult({ ...processSessionSnapshot(session), timedOut: true });
+    return structuredTextResult(result);
   },
 );
 
 server.registerTool(
   "stop_process",
   {
-    description: "Arrête un processus MCP et son arbre de processus, notamment les serveurs et watchers persistants.",
+    description: "Arrête un processus MCP et son arbre de processus, puis attend la confirmation de son état final.",
     inputSchema: z.object({
       id: z.string().uuid(),
     }),
@@ -894,24 +992,46 @@ server.registerTool(
   async ({ id }) => {
     const session = processSessions.get(id);
     if (!session) throw new Error("Session de processus inconnue.");
-    if (session.exitCode !== null || session.error !== null) {
-      return structuredTextResult({ id, stopped: false, exitCode: session.exitCode, error: session.error });
+    if (session.state === "finalizing") {
+      const finalState = await session.completion;
+      if (session.stopConfirmed && finalState.state !== "cancelled") session.state = "cancelled";
+      const currentState = processSessionSnapshot(session);
+      return structuredTextResult({ ...currentState, stopped: session.stopConfirmed && currentState.state === "cancelled" });
     }
+    if (!isProcessActive(session)) return structuredTextResult({ ...processSessionSnapshot(session), stopped: false });
+    session.stopRequested = true;
     if (process.platform === "win32" && session.pid !== null) {
       const result = await runExecutable("taskkill.exe", ["/PID", String(session.pid), "/T", "/F"]);
-      if (result.exitCode !== 0) throw new Error(result.stderr || result.stdout || "Échec de l'arrêt de l'arbre de processus.");
+      if (result.exitCode !== 0) {
+        releaseProcessStopRequest(session);
+        if (session.state === "finalizing" || isProcessComplete(session)) {
+          const finalState = await session.completion;
+          return structuredTextResult({ ...finalState, stopped: false });
+        }
+        if (result.stderr.length > 0) throw new Error(result.stderr);
+        if (result.stdout.length > 0) throw new Error(result.stdout);
+        throw new Error("Échec de l'arrêt de l'arbre de processus.");
+      }
+      session.stopConfirmed = true;
     } else {
-      session.child.kill("SIGTERM");
+      const killed = session.child.kill("SIGTERM");
+      if (!killed && isProcessActive(session)) {
+        releaseProcessStopRequest(session);
+        throw new Error("Le processus n'a pas accepté la demande d'arrêt.");
+      }
+      session.stopConfirmed = killed;
     }
-    return structuredTextResult({ id, stopped: true, pid: session.pid });
+    const finalState = await session.completion;
+    if (session.stopConfirmed && finalState.state !== "cancelled") session.state = "cancelled";
+    const currentState = processSessionSnapshot(session);
+    return structuredTextResult({ ...currentState, stopped: session.stopConfirmed && currentState.state === "cancelled" });
   },
 );
-
 
 server.registerTool(
   "forget_process",
   {
-    description: "Supprime une session de processus terminée et son journal temporaire.",
+    description: "Supprime une session de processus terminée et ses journaux temporaires.",
     inputSchema: z.object({
       id: z.string().uuid(),
     }),
@@ -919,15 +1039,17 @@ server.registerTool(
   async ({ id }) => {
     const session = processSessions.get(id);
     if (!session) throw new Error("Session de processus inconnue.");
-    if (session.exitCode === null && session.error === null) {
-      throw new Error("Le processus tourne encore ; arrête-le avant de supprimer sa session.");
-    }
-    await rm(session.logPath, { force: false });
+    if (isProcessActive(session)) throw new Error("Le processus tourne encore ; arrête-le avant de supprimer sa session.");
+    if (session.state === "finalizing") await session.completion;
+    await Promise.all([
+      rm(session.logPath, { force: false }),
+      rm(session.stdoutLogPath, { force: false }),
+      rm(session.stderrLogPath, { force: false }),
+    ]);
     processSessions.delete(id);
     return structuredTextResult({ id, forgotten: true });
   },
 );
-
 server.registerTool(
   "npm_command",
   {

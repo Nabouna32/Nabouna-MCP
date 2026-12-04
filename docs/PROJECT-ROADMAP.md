@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
-- **Version :** 3.0
-- **Mis à jour le :** 2026-12-04 14:29:38 (Europe/Paris)
+- **Version :** 3.1
+- **Mis à jour le :** 2026-12-04 22:29:09 (Europe/Paris)
 
 ## Objectif
 
@@ -9,18 +9,18 @@ Fournir un serveur MCP local unique, simple à utiliser depuis ChatGPT Web, qui 
 
 ## Décision d'architecture
 
-**Le MCP Namesia 0.14.0 devient la base de référence de Nabouna-MCP.** Le serveur historique spécifique à Namesia n'est plus une architecture à maintenir en parallèle. Le dépôt Nabouna-MCP porte le serveur générique et son évolution.
+**Le MCP Namesia 0.14.0 devient la base de référence de Nabouna-MCP.** Le serveur historique spécifique à Namesia n'est plus une architecture à maintenir en parallèle. Le dépôt Nabouna-MCP porte le serveur générique et son évolution. La version actuelle du serveur est **0.15.0**.
 
 La reprise est volontairement fidèle à l'architecture livrée dans Namesia :
 
-- 40 outils MCP stables dans `tools/list`.
+- 41 outils MCP stables dans `tools/list`.
 - `tool_catalog` pour découvrir les modules, les opérations et les schémas.
 - `tool_invoke` pour valider les arguments avec le schéma réel puis exécuter l'opération.
 - Modules intégrés d'édition, navigateur et diagnostics.
 - Modules personnalisés gérés par création, mise à jour, rechargement et suppression.
 - Espaces de travail persistants et commandes relatives au workspace actif.
 
-Les fonctions spécifiques ajoutées auparavant dans Nabouna-MCP ne constituent plus une seconde architecture. Les capacités natives utiles à l'usage général — notamment PowerShell, commandes, Git, processus et lancement du tunnel — sont conservées dans la mesure où elles existent dans le MCP Namesia. Les outils Windows spécialisés d'inventaire logiciel ne font pas partie du catalogue de référence.
+Les fonctions spécifiques ajoutées auparavant dans Nabouna-MCP ne constituent plus une seconde architecture. Les capacités natives utiles à l'usage général — PowerShell, commandes, Git, processus et lancement du tunnel — sont conservées et réintégrées lorsqu'elles complètent le socle repris. Les outils Windows spécialisés d'inventaire logiciel ne font pas partie du catalogue de référence.
 
 GitHub, Supabase et Cloudflare restent accessibles par leurs connecteurs dédiés lorsque ceux-ci répondent mieux au besoin. Le MCP local ne duplique pas leurs interfaces sans nécessité démontrée.
 
@@ -33,6 +33,12 @@ GitHub, Supabase et Cloudflare restent accessibles par leurs connecteurs dédié
 - [x] Reprendre le test d'inventaire statique et d'invocation dynamique.
 - [x] Aligner les scripts npm et la CI sur ces tests.
 - [x] Réécrire le README et la feuille de route autour de cette architecture.
+- [x] Restaurer `wait_process`, les états explicites et les journaux stdout/stderr séparés perdus lors de la reprise du serveur.
+- [x] Restaurer le paramètre `workingDirectory` de `run_powershell` pour cibler directement un dossier du workspace.
+- [x] Isoler les clés de contrôle du tunnel du processus MCP avec un point d'entrée qui les retire avant le chargement des outils.
+- [x] Charger explicitement le profil tunnel depuis `%APPDATA%\\tunnel-client`, transmettre son dossier à tunnel-client et demander la clé masquée lorsqu'elle n'est pas déjà présente.
+- [x] Vérifier le profil local `nabouna-mcp` sans modifier l'ancien profil ; le port santé 8081 reste occupé tant que l'ancien tunnel tourne.
+- [ ] Basculer le tunnel vers le dépôt indépendant et confirmer la version 0.15.0 ainsi que les 41 outils depuis ChatGPT Web.
 - [x] Supprimer les modules et tests spécialisés Windows ainsi que l'ancien registre multi-racines devenus orphelins.
 - [ ] Vérifier la CI Windows sur le SHA de la PR.
 - [ ] Effectuer les validations réelles depuis le PC et le client ChatGPT Web avant tout basculement du tunnel.
@@ -41,6 +47,7 @@ GitHub, Supabase et Cloudflare restent accessibles par leurs connecteurs dédié
 
 ### Serveur et catalogue
 
+- `scripts/run-nabouna-mcp.mjs` retire les clés d'authentification du tunnel avant de charger le serveur.
 - `scripts/nabouna-mcp.mjs` porte le serveur MCP et les outils de base.
 - `scripts/nabouna-mcp-tools/tool-manager.mjs` expose le catalogue et l'exécuteur, ainsi que la gestion des modules personnalisés.
 - `scripts/nabouna-mcp-tools/file-editing.mjs` fournit l'édition avancée et les checkpoints.
@@ -58,23 +65,24 @@ Les outils `workspace_list`, `workspace_add`, `workspace_select` et `workspace_r
 
 ### Commandes et tâches longues
 
-Le serveur conserve les commandes PowerShell et les outils de développement du MCP Namesia. Les processus persistants servent aux compilations et serveurs qui dépassent la durée d'un appel MCP. L'agent doit distinguer une tâche terminée, en cours, échouée ou arrêtée ; il ne doit jamais annoncer un succès sans résultat exploitable.
+Le serveur conserve les commandes PowerShell et les outils de développement du MCP Namesia. `run_powershell` accepte un `workingDirectory` relatif au workspace actif, comme les autres commandes de développement. Les processus persistants servent aux compilations et serveurs qui dépassent la durée d'un appel MCP. Le cycle de vie expose les états `starting`, `running`, `finalizing`, `succeeded`, `failed` et `cancelled`, avec `wait_process`, les journaux combinés et séparés stdout/stderr, ainsi qu'un arrêt qui attend la confirmation de fin. L'agent ne doit jamais annoncer un succès sans résultat exploitable.
 
-Les sessions de processus sont actuellement en mémoire : leur continuité après redémarrage du serveur n'est pas garantie. La persistance des tâches et de leurs journaux est un axe d'amélioration à évaluer.
+Les sessions de processus sont actuellement en mémoire : leur continuité après redémarrage du serveur n'est pas garantie. La persistance des tâches et de leurs journaux reste le prochain axe d'amélioration.
 
 ## Tests
 
-La CI Windows doit valider au minimum :
+Les validations attendues (CI Windows et intégration locale) sont :
 
-1. Connexion MCP stdio et inventaire stable de 40 outils.
-2. Découverte des modules et récupération des schémas d'opérations.
-3. Invocation d'opérations avancées et stabilité de `tools/list`.
-4. Lecture, écriture, déplacement et suppression dans un workspace de test.
-5. Gestion des modules personnalisés et rejet des arguments invalides.
-6. Parcours navigateur Playwright, captures, téléchargements et diagnostics.
-7. Exécution de commandes et suivi des processus.
-8. Test du cycle de vie des processus courts et persistants.
-9. Audit des dépendances et syntaxe JavaScript/PowerShell.
+1. Connexion MCP stdio et inventaire stable de 41 outils (CI).
+2. Découverte des modules et récupération des schémas d'opérations (CI).
+3. Invocation d'opérations avancées et stabilité de `tools/list` (CI).
+4. Lecture, écriture, déplacement et suppression dans un workspace de test (intégration locale).
+5. Gestion des modules personnalisés et rejet des arguments invalides (intégration locale).
+6. Parcours navigateur Playwright, captures, téléchargements et diagnostics (intégration locale).
+7. Exécution de commandes et suivi des processus (intégration locale).
+8. Test du cycle de vie des processus courts et persistants (CI).
+9. Isolation des clés de contrôle du tunnel avant l'exposition des outils (CI).
+10. Audit des dépendances, syntaxe JavaScript/PowerShell et superviseur (CI).
 
 Commandes de validation :
 
@@ -83,6 +91,7 @@ npm ci
 npm run test:mcp
 npm run test:inventory
 npm run test:processes
+npm run test:security
 npm audit --audit-level=high
 ```
 
@@ -92,7 +101,7 @@ Aucun résultat n'est considéré comme validé avant la conclusion GitHub Actio
 
 Priorités techniques, sans modifier la base avant d'avoir une CI verte :
 
-1. **Fiabilité des tâches longues :** rendre l'état et les journaux récupérables après une reconnexion, puis étudier la reprise après redémarrage.
+1. **Fiabilité des tâches longues :** rendre les sessions et journaux récupérables après une reconnexion et une relance du serveur, avec une stratégie explicite pour les processus encore actifs.
 2. **Qualité du catalogue :** descriptions orientées intention, schémas stricts, exemples et erreurs explicites pour chaque opération.
 3. **Mesure de charge :** suivre le nombre d'outils statiques, le volume JSON, les tokens estimés, la latence de découverte et la précision d'invocation.
 4. **Échelle :** éprouver le catalogue avec plusieurs centaines d'opérations simulées sans gonfler `tools/list`.

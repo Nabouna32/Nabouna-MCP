@@ -12,7 +12,12 @@ const transport = new StdioClientTransport({
   command: process.execPath,
   args: [path.resolve("scripts/nabouna-mcp.mjs")],
   cwd: workspace,
-  env: { ...process.env, LOCALAPPDATA: testConfigRoot, HOME: testConfigRoot },
+  env: {
+    ...process.env,
+    LOCALAPPDATA: testConfigRoot,
+    HOME: testConfigRoot,
+    PLAYWRIGHT_BROWSERS_PATH: path.join(process.env.LOCALAPPDATA, "ms-playwright"),
+  },
 });
 
 const results = [];
@@ -79,7 +84,7 @@ try {
     "server_info", "workspace_list", "workspace_add", "workspace_select", "workspace_remove",
     "list_files", "read_file", "write_file", "delete_file", "delete_path", "move_path", "create_directory", "search_files", "run_powershell",
     "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show", "git_command", "github_command", "run_command",
-    "start_process", "list_processes", "read_process_output", "stop_process", "forget_process", "npm_command", "wrangler_command",
+    "start_process", "list_processes", "read_process_output", "wait_process", "stop_process", "forget_process", "npm_command", "wrangler_command",
     "deno_command", "supabase_command", "playwright_run", "read_image",
     "tool_catalog", "tool_invoke", "tool_create", "tool_update", "tool_reload", "tool_remove",
   ];
@@ -88,7 +93,7 @@ try {
   record(`Découverte des ${expectedTools.length} outils MCP`);
 
   const serverInfo = await call("server_info");
-  assert.ok(serverInfo.content[0].text.includes('"version": "0.14.0"'));
+  assert.ok(serverInfo.content[0].text.includes('"version": "0.15.0"'));
   await call("workspace_select", { name: "nabouna-mcp" });
   const temporaryWorkspace = path.resolve("scripts/.nabouna-mcp-workspace-test");
   await mkdir(temporaryWorkspace, { recursive: true });
@@ -292,8 +297,10 @@ export async function registerTools(server, context) {
   record("delete_file");
 
   const powershell = await call("run_powershell", {
-    command: "Write-Output ('p' * 300000)",
+    command: "Write-Output (Get-Location).Path; Write-Output ('p' * 300000)",
+    workingDirectory: "docs",
   });
+  assert.ok(powershell.structuredContent.stdout.includes(path.resolve("docs")));
   assert.ok(powershell.structuredContent.stdout.length > 262144);
   assert.equal(powershell.structuredContent.exitCode, 0);
   record("run_powershell sans plafond de sortie");
@@ -348,19 +355,27 @@ export async function registerTools(server, context) {
   record("read_image");
 
   const processSession = await call("start_process", {
-    executable: "pwsh.exe",
-    arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-mcp-process-ready'; Start-Sleep -Seconds 30"],
+    executable: process.execPath,
+    arguments: ["-e", "process.stdout.write('nabouna-mcp-process-ready'); process.stderr.write('nabouna-mcp-process-stderr'); setInterval(() => {}, 1000)"],
   });
   processId = processSession.structuredContent.id;
   await new Promise((resolve) => setTimeout(resolve, 300));
   const processOutput = await call("read_process_output", { id: processId });
-  assert.match(processOutput.structuredContent.output, /nabouna-mcp-process-ready/);
+  assert.match(processOutput.structuredContent.stdout, /nabouna-mcp-process-ready/);
+  assert.match(processOutput.structuredContent.stderr, /nabouna-mcp-process-stderr/);
   await call("list_processes");
-  await call("stop_process", { id: processId });
+  const processWait = await call("wait_process", { id: processId, timeoutMs: 100 });
+  assert.equal(processWait.structuredContent.timedOut, true);
+  assert.equal(processWait.structuredContent.state, "running");
+  const stoppedProcess = await call("stop_process", { id: processId });
+  assert.equal(stoppedProcess.structuredContent.stopped, true);
+  assert.equal(stoppedProcess.structuredContent.state, "cancelled");
+  const finalProcess = await call("wait_process", { id: processId, timeoutMs: 1000 });
+  assert.equal(finalProcess.structuredContent.state, "cancelled");
   await new Promise((resolve) => setTimeout(resolve, 300));
   await call("forget_process", { id: processId });
   processId = undefined;
-  record("start_process, list_processes, read_process_output, stop_process et forget_process");
+  record("start_process, list_processes, read_process_output, wait_process, stop_process et forget_process");
 
   console.log(`\n${results.length} vérifications réussies.`);
 } finally {

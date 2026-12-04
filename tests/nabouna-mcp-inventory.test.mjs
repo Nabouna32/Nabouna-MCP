@@ -30,10 +30,13 @@ test("le MCP conserve un catalogue statique et invoque les modules à la demande
     await client.connect(transport);
     const initial = await client.listTools();
 
-    assert.equal(initial.tools.length, 40, "Le catalogue MCP publié doit rester stable à 40 outils.");
+    assert.equal(initial.tools.length, 41, "Le catalogue MCP publié doit rester stable à 41 outils.");
+    assert.ok(initial.tools.some((tool) => tool.name === "wait_process"));
     assert.equal(new Set(initial.tools.map((tool) => tool.name)).size, initial.tools.length);
     assert.ok(initial.tools.some((tool) => tool.name === "tool_catalog"));
     assert.ok(initial.tools.some((tool) => tool.name === "tool_invoke"));
+    const powershellTool = initial.tools.find((tool) => tool.name === "run_powershell");
+    assert.ok(powershellTool.inputSchema.properties.workingDirectory);
     const listFilesTool = initial.tools.find((tool) => tool.name === "list_files");
     assert.ok(listFilesTool.description.includes("workspace actif"));
     assert.ok(!listFilesTool.description.includes("Nabouna-MCP"));
@@ -44,7 +47,7 @@ test("le MCP conserve un catalogue statique et invoque les modules à la demande
     const serverInfo = await client.callTool({ name: "server_info", arguments: {} });
     assert.ok(!serverInfo.isError);
     assert.equal(serverInfo.structuredContent.name, "Nabouna-MCP");
-    assert.equal(serverInfo.structuredContent.version, "0.14.0");
+    assert.equal(serverInfo.structuredContent.version, "0.15.0");
 
     const catalog = await client.callTool({ name: "tool_catalog", arguments: {} });
     assert.ok(!catalog.isError);
@@ -104,7 +107,7 @@ test("le MCP conserve un catalogue statique et invoque les modules à la demande
     assert.ok(Object.keys(diagnosticsSchema.structuredContent.inputSchema.properties).length > 0);
 
     const afterCatalog = await client.listTools();
-    assert.equal(afterCatalog.tools.length, 40, "La découverte et l'invocation ne doivent pas modifier tools/list.");
+    assert.equal(afterCatalog.tools.length, 41, "La découverte et l'invocation ne doivent pas modifier tools/list.");
     assert.ok(!afterCatalog.tools.some((tool) => tool.name === "browser_open"));
 
     console.log(`MCP_TOOL_METRICS ${JSON.stringify(measureTools(initial.tools))}`);
