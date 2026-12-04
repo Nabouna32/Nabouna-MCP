@@ -84,7 +84,7 @@ function emitChildLine(line, component) {
     const event = JSON.parse(line);
     const message = event.msg ?? event.message ?? event.event ?? "Événement du tunnel";
     const details = {};
-    for (const key of ["tunnel_id", "request_id", "channel", "method", "status", "duration", "operation"]) {
+    for (const key of ["tunnel_id", "client_instance_id", "request_id", "channel", "method", "status", "duration", "operation"]) {
       if (event[key] !== undefined) details[key] = event[key];
     }
     log(String(event.level ?? "INFO").toUpperCase(), String(event.component ?? event.logger ?? component), String(message), details);

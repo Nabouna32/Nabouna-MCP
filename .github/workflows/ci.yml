@@ -38,13 +38,16 @@ jobs:
       - name: Vérifier la syntaxe PowerShell
         shell: pwsh
         run: |
-          $files = @("scripts/start-nabouna-tunnel.ps1", "scripts/run-nabouna-mcp.ps1")
+          $files = @("scripts/start-nabouna-tunnel.ps1", "scripts/run-nabouna-mcp.ps1", "scripts/test-nabouna-log-formatter.ps1", "scripts/nabouna-log-formatter.psm1")
           foreach ($file in $files) {
             $tokens = $null
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
           }
+      - name: Tester le formatage coloré des journaux PowerShell
+        shell: pwsh
+        run: ./scripts/test-nabouna-log-formatter.ps1
       - name: Vérifier le catalogue MCP statique et les modules à la demande
         run: npm run test:inventory
       - name: Tester le cycle de vie des processus MCP

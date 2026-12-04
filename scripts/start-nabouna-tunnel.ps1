@@ -7,6 +7,9 @@ param(
 $ErrorActionPreference = "Stop"
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
+
+Import-Module (Join-Path $PSScriptRoot "nabouna-log-formatter.psm1") -Force
 
 $node = Get-Command node.exe -ErrorAction Stop
 if (-not (Test-Path -LiteralPath $TunnelClientPath -PathType Leaf)) {
@@ -33,6 +36,14 @@ $env:NABOUNA_MCP_TUNNEL_CLIENT = $TunnelClientPath
 $env:NABOUNA_MCP_PROFILE = $Profile
 $supervisor = Join-Path $PSScriptRoot "supervisor.mjs"
 
+Write-Host ""
+Write-Host "  NABOUNA  " -ForegroundColor Cyan -NoNewline
+Write-Host "MCP TUNNEL" -ForegroundColor White
+Write-Host "  Profil : $Profile" -ForegroundColor DarkGray
+Write-Host "  Heure | niveau | composant | evenement | outil | contexte" -ForegroundColor DarkGray
+Write-Host "  Ctrl+C pour arreter le tunnel." -ForegroundColor DarkGray
+Write-Host ""
+
 $secureKey = $null
 $keyPointer = [IntPtr]::Zero
 $temporaryKey = [string]::IsNullOrWhiteSpace($env:CONTROL_PLANE_API_KEY)
@@ -46,8 +57,11 @@ try {
         $env:CONTROL_PLANE_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPointer)
     }
 
-    & $node.Source $supervisor $Profile
+    & $node.Source $supervisor $Profile 2>&1 | ForEach-Object {
+        Write-NabounaLogLine -Line ([string]$_)
+    }
     $exitCode = $LASTEXITCODE
+    if ($null -eq $exitCode) { $exitCode = 0 }
 }
 finally {
     if ($temporaryKey) {
