@@ -4,9 +4,9 @@ Serveur MCP personnel exécuté sur Windows et accessible depuis ChatGPT via un 
 
 ## État de migration
 
-Ce dépôt indépendant reprend la base MCP 0.10.0 de Namesia. Le serveur historique reste actif dans `C:\dev\projects\Namesia` jusqu'à validation complète de la migration.
+Le dépôt indépendant reprend la base MCP 0.10.0 extraite de Namesia. Le serveur historique reste actif dans `C:\dev\projects\Namesia` jusqu'à validation complète de la migration.
 
-La première étape conserve les 70 outils existants. Les prochaines évolutions portent sur le périmètre multi-disques et multi-projets, la configuration reproductible du poste, puis les modules Windows, Kodi et PS4.
+Le serveur possède actuellement 70 outils couvrant les fichiers du workspace, les commandes Windows, Git, les processus, les diagnostics, Playwright et la gestion dynamique de modules. **PowerShell dispose déjà des permissions du compte Windows et peut accéder à l'ensemble des disques et dossiers.** Les outils de fichiers, Git et Playwright restent pour l'instant liés au workspace courant ; l'extension multi-racines fait partie du chantier de migration avant basculement du tunnel.
 
 ## Prérequis
 
@@ -30,8 +30,10 @@ npm run test:mcp
 npm run mcp
 ```
 
-Le serveur utilise actuellement son dossier parent comme espace de travail principal. L'exécution PowerShell conserve les permissions du compte Windows et peut accéder aux autres emplacements de la machine. L'accès multi-racines des outils de fichiers et Git sera finalisé avant le basculement du tunnel.
+## Reproductibilité du poste
+
+La reconstruction du poste est un objectif de conception : manifeste de logiciels et versions, configuration Windows, espaces de travail, scripts d'installation et rapport de conformité. Les secrets et identifiants seront conservés dans un coffre distinct, jamais dans Git.
 
 ## Sécurité
 
-Le MCP n'est pas une sandbox. Ses commandes locales et ses modules disposent des permissions du compte Windows. Ne jamais commiter de secrets, jetons, clés privées, fichiers `.env` ou identifiants. Les secrets de restauration devront être conservés séparément dans un coffre sécurisé.
+Le MCP n'est pas une sandbox. Ses commandes locales et ses modules disposent des permissions du compte Windows. Ne jamais commiter de secrets, jetons, clés privées, fichiers `.env` ou identifiants. Les opérations destructrices doivent viser une cible explicite et être vérifiées.

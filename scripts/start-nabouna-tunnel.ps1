@@ -1,6 +1,6 @@
 param(
     [string]$TunnelClientPath = (Join-Path $env:USERPROFILE "Downloads\tunnel-client-v0.0.22-windows-amd64\tunnel-client.exe"),
-    [string]$Profile = "namesia-local"
+    [string]$Profile = "nabouna-mcp"
 )
 
 $ErrorActionPreference = "Stop"
@@ -49,7 +49,7 @@ function Write-LogLine {
 }
 
 Write-Host ""
-Write-Host "  NAMESIA  " -ForegroundColor Cyan -NoNewline
+Write-Host "  NABOUNA  " -ForegroundColor Cyan -NoNewline
 Write-Host "MCP TUNNEL" -ForegroundColor White
 Write-Host "  Profil : $Profile" -ForegroundColor DarkGray
 Write-Host "  Heure | niveau | composant | evenement | outil | contexte" -ForegroundColor DarkGray

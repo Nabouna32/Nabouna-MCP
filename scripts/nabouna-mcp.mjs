@@ -8,8 +8,8 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as z from "zod/v4";
-import { registerTools as registerFileEditingTools } from "./namesia-mcp-tools/file-editing.mjs";
-import { registerTools as registerToolManagerTools } from "./namesia-mcp-tools/tool-manager.mjs";
+import { registerTools as registerFileEditingTools } from "./nabouna-mcp-tools/file-editing.mjs";
+import { registerTools as registerToolManagerTools } from "./nabouna-mcp-tools/tool-manager.mjs";
 
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = await realpath(path.resolve(SCRIPT_DIRECTORY, ".."));
@@ -25,7 +25,7 @@ const EXCLUDED_DIRECTORIES = new Set([
   "test-results",
 ]);
 
-const PROCESS_LOG_DIRECTORY = path.join(tmpdir(), "namesia-mcp-processes");
+const PROCESS_LOG_DIRECTORY = path.join(tmpdir(), "nabouna-mcp-processes");
 const GITHUB_CLI_EXECUTABLE = path.join(process.env.ProgramFiles ?? "C:\\Program Files", "GitHub CLI", "gh.exe");
 const DENO_EXECUTABLE = path.join(process.env.LOCALAPPDATA ?? "", "Microsoft", "WinGet", "Links", "deno.exe");
 const NPM_CLI_PATH = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
@@ -93,7 +93,7 @@ function resolveWorkspacePath(relativePath) {
   const candidate = path.resolve(WORKSPACE_ROOT, relativePath);
 
   if (!isInsideWorkspace(candidate)) {
-    throw new Error("Le chemin sort du dépôt Namesia.");
+    throw new Error("Le chemin sort du dépôt Nabouna.");
   }
 
   if (isSensitivePath(path.relative(WORKSPACE_ROOT, candidate))) {
@@ -108,7 +108,7 @@ async function resolveExistingPath(relativePath) {
   const canonicalPath = await realpath(candidate);
 
   if (!isInsideWorkspace(canonicalPath)) {
-    throw new Error("Le chemin réel sort du dépôt Namesia.");
+    throw new Error("Le chemin réel sort du dépôt Nabouna.");
   }
 
   if (isSensitivePath(path.relative(WORKSPACE_ROOT, canonicalPath))) {
@@ -183,7 +183,7 @@ async function runExecutable(executable, args, { timeoutMs = 0, cwd = WORKSPACE_
 }
 
 const server = new McpServer({
-  name: "namesia-local",
+  name: "nabouna-mcp",
   version: "0.10.0",
 });
 
@@ -204,11 +204,11 @@ server.registerTool = (name, config, handler) => registerTool(name, config, asyn
 server.registerTool(
   "server_info",
   {
-    description: "Informations sur le serveur MCP local et son dépôt Namesia.",
+    description: "Informations sur le serveur MCP local et son dépôt Nabouna.",
     inputSchema: z.object({}),
   },
   async () => textResult({
-    name: "namesia-local",
+    name: "nabouna-mcp",
     version: "0.10.0",
     workspace: WORKSPACE_ROOT,
     capabilities: [...BUILTIN_TOOL_NAMES, ...EXTENSION_TOOL_NAMES],
@@ -272,7 +272,7 @@ server.registerTool(
 server.registerTool(
   "read_file",
   {
-    description: "Lit un fichier texte non sensible du dépôt Namesia.",
+    description: "Lit un fichier texte non sensible du dépôt Nabouna.",
     inputSchema: z.object({
       path: z.string().min(1),
     }),
@@ -307,7 +307,7 @@ server.registerTool(
 server.registerTool(
   "write_file",
   {
-    description: "Crée ou modifie un fichier texte non sensible du dépôt Namesia.",
+    description: "Crée ou modifie un fichier texte non sensible du dépôt Nabouna.",
     inputSchema: z.object({
       path: z.string().min(1),
       content: z.string(),
@@ -363,7 +363,7 @@ server.registerTool(
 server.registerTool(
   "delete_file",
   {
-    description: "Supprime un fichier ordinaire non sensible du dépôt Namesia.",
+    description: "Supprime un fichier ordinaire non sensible du dépôt Nabouna.",
     inputSchema: z.object({
       path: z.string().min(1),
     }),
@@ -407,7 +407,7 @@ server.registerTool(
 server.registerTool(
   "delete_path",
   {
-    description: "Supprime un fichier ou un dossier ordinaire du dépôt Namesia, avec son contenu.",
+    description: "Supprime un fichier ou un dossier ordinaire du dépôt Nabouna, avec son contenu.",
     inputSchema: z.object({
       path: z.string().min(1),
     }),
@@ -473,7 +473,7 @@ server.registerTool(
 server.registerTool(
   "move_path",
   {
-    description: "Déplace ou renomme un fichier ou un dossier dans le dépôt Namesia.",
+    description: "Déplace ou renomme un fichier ou un dossier dans le dépôt Nabouna.",
     inputSchema: z.object({
       source: z.string().min(1),
       destination: z.string().min(1),
@@ -579,7 +579,7 @@ server.registerTool(
 server.registerTool(
   "create_directory",
   {
-    description: "Crée un dossier et ses parents manquants dans le dépôt Namesia.",
+    description: "Crée un dossier et ses parents manquants dans le dépôt Nabouna.",
     inputSchema: z.object({
       path: z.string().min(1),
     }),
@@ -625,7 +625,7 @@ server.registerTool(
 server.registerTool(
   "run_powershell",
   {
-    description: "Exécute librement une commande PowerShell 7 sur cette machine, depuis la racine du dépôt Namesia. Aucun délai ni plafond de sortie par défaut. Les commandes peuvent accéder à l'ensemble de la machine.",
+    description: "Exécute librement une commande PowerShell 7 sur cette machine, depuis la racine du dépôt Nabouna. Aucun délai ni plafond de sortie par défaut. Les commandes peuvent accéder à l'ensemble de la machine.",
     inputSchema: z.object({
       command: z.string().min(1),
       timeoutMs: z.number().int().positive().optional(),
@@ -642,7 +642,7 @@ server.registerTool(
 server.registerTool(
   "git_status",
   {
-    description: "Affiche l'état complet du dépôt Git Namesia.",
+    description: "Affiche l'état complet du dépôt Git Nabouna.",
     inputSchema: z.object({}),
   },
   async () => structuredTextResult(await runExecutable(
@@ -756,7 +756,7 @@ server.registerTool(
 server.registerTool(
   "git_command",
   {
-    description: "Exécute toute commande Git dans le dépôt Namesia. Couvre branches, tags, refs, commits, stash, rebase, cherry-pick, push, pull, fetch et opérations avancées.",
+    description: "Exécute toute commande Git dans le dépôt Nabouna. Couvre branches, tags, refs, commits, stash, rebase, cherry-pick, push, pull, fetch et opérations avancées.",
     inputSchema: z.object({
       arguments: z.array(z.string()).min(1),
       workingDirectory: z.string().default("."),
@@ -949,7 +949,7 @@ server.registerTool(
 server.registerTool(
   "wrangler_command",
   {
-    description: "Exécute la version locale épinglée de Wrangler du projet Namesia pour le développement et les diagnostics Cloudflare.",
+    description: "Exécute la version locale épinglée de Wrangler du projet Nabouna pour le développement et les diagnostics Cloudflare.",
     inputSchema: z.object({
       arguments: z.array(z.string()).min(1),
       workingDirectory: z.string().default("."),
@@ -1009,7 +1009,7 @@ server.registerTool(
 server.registerTool(
   "playwright_run",
   {
-    description: "Exécute le Playwright installé dans le projet Namesia, avec les arguments et variables d'environnement fournis.",
+    description: "Exécute le Playwright installé dans le projet Nabouna, avec les arguments et variables d'environnement fournis.",
     inputSchema: z.object({
       arguments: z.array(z.string()).default(["--version"]),
       environment: z.record(z.string(), z.string()).optional(),
@@ -1033,7 +1033,7 @@ server.registerTool(
   },
   async ({ path: relativePath }) => {
     const targetPath = path.resolve(WORKSPACE_ROOT, relativePath);
-    if (!isInsideWorkspace(targetPath)) throw new Error("L'image doit se trouver dans le dépôt Namesia.");
+    if (!isInsideWorkspace(targetPath)) throw new Error("L'image doit se trouver dans le dépôt Nabouna.");
     const relative = path.relative(WORKSPACE_ROOT, targetPath);
     const artifactDirectory = relative.split(path.sep)[0]?.toLowerCase();
     if (!["test-results", "playwright-report", "artifacts", "screenshots"].includes(artifactDirectory)) {
@@ -1134,7 +1134,7 @@ await registerToolManagerTools(server, {
   structuredTextResult,
   runExecutable,
   workspaceRoot: WORKSPACE_ROOT,
-  toolsDirectory: path.join(SCRIPT_DIRECTORY, "namesia-mcp-tools"),
+  toolsDirectory: path.join(SCRIPT_DIRECTORY, "nabouna-mcp-tools"),
   reservedToolNames: [...BUILTIN_TOOL_NAMES],
 });
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import * as z from "zod/v4";
 
-const HISTORY_DIRECTORY = path.join(tmpdir(), "namesia-mcp-checkpoints");
+const HISTORY_DIRECTORY = path.join(tmpdir(), "nabouna-mcp-checkpoints");
 
 function hashContent(content) {
   return createHash("sha256").update(content).digest("hex");
@@ -126,7 +126,7 @@ export async function registerTools(server, context) {
       changedPaths.add(relative);
     }
     if (changedPaths.size === 0) throw new Error("Le patch ne contient aucun chemin de fichier reconnu.");
-    const temporaryPath = path.join(tmpdir(), `namesia-mcp-patch-${randomUUID()}.patch`);
+    const temporaryPath = path.join(tmpdir(), `nabouna-mcp-patch-${randomUUID()}.patch`);
     await writeFile(temporaryPath, patch, "utf8");
     try {
       const validation = await runExecutable("git.exe", ["apply", "--check", "--", temporaryPath], { cwd: workspaceRoot });
@@ -149,7 +149,7 @@ export async function registerTools(server, context) {
     description: "Crée un checkpoint persistant de fichiers avant une modification. Les contenus sont stockés hors du dépôt.",
     inputSchema: z.object({
       paths: z.array(z.string().min(1)).min(1),
-      label: z.string().default("Checkpoint Namesia"),
+      label: z.string().default("Checkpoint Nabouna"),
     }),
   }, async ({ paths, label }) => {
     const entries = [];
