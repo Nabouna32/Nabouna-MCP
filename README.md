@@ -1,9 +1,13 @@
 # Nabouna-MCP
 
-- **Version :** 1.7
-- **Mis à jour le :** 2026-12-04 09:09:00 (Europe/Paris)
+- **Version :** 1.8
+- **Mis à jour le :** 2026-12-04 09:20:00 (Europe/Paris)
 
 Serveur MCP personnel pour Windows, les projets locaux et les outils de développement. Le serveur fonctionne localement et le tunnel expose son transport MCP à ChatGPT.
+
+## Licence
+
+Nabouna-MCP est distribué sous licence [MIT](LICENSE). Cette licence concerne le code de ce dépôt ; les dépendances conservent leurs propres licences.
 
 ## Architecture
 
