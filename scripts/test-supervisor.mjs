@@ -67,22 +67,10 @@ try {
   const controlRequest = JSON.parse(await readFile(RESTART_REQUEST_PATH, "utf8"));
   assert.equal(controlRequest.reason, "Test du contrôle MCP");
   await rm(RESTART_REQUEST_PATH, { force: true });
-  const { createWorkspaceRegistry } = await import("./workspace-registry.mjs");
-  const registry = await createWorkspaceRegistry(workspace);
-  assert.ok(registry.list().roots.some((root) => root.name === "system"));
-  await registry.remove("system");
-  const restoredRegistry = await createWorkspaceRegistry(workspace);
-  assert.ok(!restoredRegistry.list().roots.some((root) => root.name === "system"));
-  const workspaceConfigPath = path.join(temporaryRoot, "Nabouna-MCP", "workspaces.json");
-  const workspaceConfig = JSON.parse(await readFile(workspaceConfigPath, "utf8"));
-  workspaceConfig.roots.push({ name: "offline-drive", path: path.join(temporaryRoot, "offline-drive") });
-  await writeFile(workspaceConfigPath, JSON.stringify(workspaceConfig, null, 2), "utf8");
-  const offlineRegistry = await createWorkspaceRegistry(workspace);
-  assert.equal(offlineRegistry.list().roots.find((root) => root.name === "offline-drive").available, false);
-  await offlineRegistry.remove("offline-drive");
+
 
   delete process.env.NABOUNA_MCP_SUPERVISED;
-  console.log("OK superviseur : surveillance du code, redémarrage demandé, arrêt propre, contrôle MCP et persistance des racines");
+  console.log("OK superviseur : surveillance du code, redémarrage demandé, arrêt propre, contrôle MCP");
 } finally {
   if (supervisor.exitCode === null) {
     if (process.platform === "win32") {

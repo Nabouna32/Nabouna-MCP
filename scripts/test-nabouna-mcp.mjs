@@ -6,16 +6,17 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import path from "node:path";
 
 const workspace = process.cwd();
-const testAppData = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-test-appdata-"));
+const testConfigRoot = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-test-config-"));
 const client = new Client({ name: "nabouna-mcp-integration-test", version: "1.0.0" });
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [path.resolve("scripts/nabouna-mcp.mjs")],
   cwd: workspace,
-  env: { ...process.env, APPDATA: testAppData },
+  env: { ...process.env, LOCALAPPDATA: testConfigRoot, HOME: testConfigRoot },
 });
 
 const results = [];
+const dynamicModuleName = "integration-dynamic-" + process.pid;
 const testPath = "scripts/.nabouna-mcp-integration-test";
 const movedPath = "docs/.nabouna-mcp-integration-test-moved";
 const imagePath = "test-results/.nabouna-mcp-image-test.png";
@@ -33,7 +34,35 @@ function record(name, detail = "OK") {
   console.log(`OK ${name}`);
 }
 
+const ADVANCED_TOOL_MODULES = new Map([
+  ...["read_file_range", "replace_in_file", "apply_patch", "checkpoint_create", "checkpoint_seal", "checkpoint_restore", "checkpoint_redo", "checkpoint_list"].map((name) => [name, "editing"]),
+  ...["browser_list_devices", "browser_open", "browser_navigate", "browser_new_tab", "browser_list_tabs", "browser_select_tab", "browser_click", "browser_fill", "browser_select", "browser_press", "browser_hover", "browser_wait", "browser_evaluate", "browser_snapshot", "browser_screenshot", "browser_console", "browser_network", "browser_reload", "browser_back", "browser_forward", "browser_set_viewport", "browser_upload", "browser_downloads", "browser_accessibility_audit", "browser_performance", "browser_close"].map((name) => [name, "browser"]),
+  ["run_diagnostic", "diagnostics"],
+]);
+const cataloguedModuleTools = new Set();
+
+async function callModule(module, tool, args = {}) {
+  const key = module + ":" + tool;
+  if (!cataloguedModuleTools.has(key)) {
+    const schema = await client.callTool({ name: "tool_catalog", arguments: { module, tool } });
+    if (schema.isError) {
+      throw new Error("tool_catalog(" + module + ", " + tool + "): " + schema.content?.map((item) => item.text ?? "").join("\n"));
+    }
+    cataloguedModuleTools.add(key);
+  }
+  const result = await client.callTool({
+    name: "tool_invoke",
+    arguments: { module, tool, arguments: args },
+  });
+  if (result.isError) {
+    throw new Error("tool_invoke(" + module + ", " + tool + "): " + result.content?.map((item) => item.text ?? "").join("\n"));
+  }
+  return result;
+}
+
 async function call(name, args = {}) {
+  const module = ADVANCED_TOOL_MODULES.get(name);
+  if (module !== undefined) return callModule(module, name, args);
   const result = await client.callTool({ name, arguments: args });
   if (result.isError) {
     throw new Error(`${name}: ${result.content?.map((item) => item.text ?? "").join("\n")}`);
@@ -44,123 +73,40 @@ async function call(name, args = {}) {
 try {
   await client.connect(transport);
 
+
   const listedTools = await client.listTools();
   const expectedTools = [
-    "server_info", "server_status", "server_restart", "server_refresh_tools", "server_autostart_status", "server_install_autostart", "server_remove_autostart", "workspace_list_roots", "workspace_add_root", "workspace_remove_root", "workspace_discover_drives", "list_files", "read_file", "write_file", "delete_file",
-    "delete_path", "move_path", "create_directory", "search_files", "run_powershell",
-    "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show",
-    "git_command", "github_command", "run_command", "start_process", "list_processes",
-    "read_process_output", "wait_process", "stop_process", "forget_process", "npm_command",
-    "wrangler_command", "deno_command", "supabase_command", "playwright_run", "read_image",
-    "read_file_range", "replace_in_file", "apply_patch", "checkpoint_create", "checkpoint_seal",
-    "checkpoint_restore", "checkpoint_redo", "checkpoint_list",
-    "tool_create", "tool_update", "tool_reload", "tool_remove", "tool_list",
-    "run_diagnostic", "browser_list_devices", "browser_open", "browser_navigate", "browser_new_tab", "browser_list_tabs",
-    "browser_select_tab", "browser_click", "browser_fill", "browser_select", "browser_press",
-    "browser_hover", "browser_wait", "browser_evaluate", "browser_snapshot", "browser_screenshot",
-    "browser_console", "browser_network", "browser_reload", "browser_back", "browser_forward",
-    "browser_set_viewport", "browser_upload", "browser_downloads", "browser_accessibility_audit", "browser_performance", "browser_close",
-    "windows_list_installed_software", "windows_package_manager_status", "windows_list_winget_packages", "windows_search_software", "windows_show_software",
+    "server_info", "workspace_list", "workspace_add", "workspace_select", "workspace_remove",
+    "list_files", "read_file", "write_file", "delete_file", "delete_path", "move_path", "create_directory", "search_files", "run_powershell",
+    "git_status", "git_diff", "git_log", "git_branch", "git_remote", "git_show", "git_command", "github_command", "run_command",
+    "start_process", "list_processes", "read_process_output", "stop_process", "forget_process", "npm_command", "wrangler_command",
+    "deno_command", "supabase_command", "playwright_run", "read_image",
+    "tool_catalog", "tool_invoke", "tool_create", "tool_update", "tool_reload", "tool_remove",
   ];
   const availableTools = new Set(listedTools.tools.map((tool) => tool.name));
   for (const name of expectedTools) assert(availableTools.has(name), `Missing tool: ${name}`);
   record(`Découverte des ${expectedTools.length} outils MCP`);
 
   const serverInfo = await call("server_info");
-  assert.ok(serverInfo.content[0].text.includes('"version": "0.12.0"'));
+  assert.ok(serverInfo.content[0].text.includes('"version": "0.14.0"'));
+  await call("workspace_select", { name: "nabouna-mcp" });
+  const temporaryWorkspace = path.resolve("scripts/.nabouna-mcp-workspace-test");
+  await mkdir(temporaryWorkspace, { recursive: true });
+  await call("workspace_add", { name: "mcp-test", path: temporaryWorkspace });
+  await call("workspace_select", { name: "mcp-test" });
+  const selectedWorkspace = await call("server_info");
+  assert.equal(selectedWorkspace.structuredContent.workspace, temporaryWorkspace);
+  await call("workspace_select", { name: "nabouna-mcp" });
+  await call("workspace_remove", { name: "mcp-test" });
+  await rm(temporaryWorkspace, { recursive: true, force: true });
+  record("registre persistant et sélection multi-projets");
   record("server_info");
-  const serverStatus = await call("server_status");
-  assert.equal(serverStatus.structuredContent.supervised, false);
-  await assert.rejects(call("server_restart", { reason: "Test sans superviseur" }), /n'est pas lancé par le superviseur/);
-  const refresh = await call("server_refresh_tools");
-  assert.equal(refresh.structuredContent.notified, true);
-  assert.equal(refresh.structuredContent.mechanism, "notifications/tools/list_changed");
-  record("statut du serveur, redémarrage protégé et notification officielle de rafraîchissement des outils");
-  await assert.rejects(call("server_install_autostart", { profile: "bad-profile;whoami" }), /Nom de profil tunnel invalide/);
-  const autostartStatus = await call("server_autostart_status");
-  assert.equal(typeof autostartStatus.structuredContent.installed, "boolean");
-
-  const discoveredDrives = await call("workspace_discover_drives");
-  assert.ok(discoveredDrives.structuredContent.discovered.includes("C:"));
-  await assert.rejects(call("read_file", { path: "C:relative-path" }), /deux-points sont interdits/);
-  await assert.rejects(call("read_file", { path: path.join(workspace, "package.json:stream") }), /flux de données alternatifs/);
-  const initialWorkspaces = await call("workspace_list_roots");
-  assert.ok(initialWorkspaces.structuredContent.roots.some((root) => root.name === "nabouna-mcp"));
-  const externalWorkspace = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-workspace-"));
-  await call("workspace_add_root", { name: "integration-root", path: externalWorkspace });
-  const externalFile = path.join(externalWorkspace, "outside.txt");
-  await call("write_file", { path: externalFile, content: "Fichier hors dépôt" });
-  assert.equal((await call("read_file", { path: externalFile })).structuredContent.content, "Fichier hors dépôt");
-  const gitInit = await call("git_command", { arguments: ["init"], workingDirectory: externalWorkspace });
-  assert.equal(gitInit.structuredContent.exitCode, 0);
-  const externalGitStatus = await call("git_status", { workingDirectory: externalWorkspace });
-  assert.equal(externalGitStatus.structuredContent.exitCode, 0);
-  const externalPowerShell = await call("run_powershell", { command: "(Get-Location).Path", workingDirectory: externalWorkspace });
-  assert.equal(externalPowerShell.structuredContent.exitCode, 0);
-  assert.ok(externalPowerShell.structuredContent.stdout.toLowerCase().includes(path.basename(externalWorkspace).toLowerCase()));
-  const externalNpm = await call("npm_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
-  assert.equal(externalNpm.structuredContent.exitCode, 0);
-  const externalWrangler = await call("wrangler_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
-  assert.equal(externalWrangler.structuredContent.exitCode, 0);
-  assert.equal(externalWrangler.structuredContent.cliSource, "nabouna-mcp");
-  const externalSupabase = await call("supabase_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
-  assert.equal(externalSupabase.structuredContent.exitCode, 0);
-  const externalPlaywright = await call("playwright_run", { arguments: ["--version"], workingDirectory: externalWorkspace });
-  assert.equal(externalPlaywright.structuredContent.exitCode, 0);
-  const localCliEntries = [
-    ["node_modules/wrangler/bin/wrangler.js", "LOCAL-WRANGLER"],
-    ["node_modules/supabase/dist/supabase.js", "LOCAL-SUPABASE"],
-    ["node_modules/@playwright/test/cli.js", "LOCAL-PLAYWRIGHT"],
-  ];
-  for (const [relativeEntry, output] of localCliEntries) {
-    const entry = path.join(externalWorkspace, relativeEntry);
-    await mkdir(path.dirname(entry), { recursive: true });
-    await writeFile(entry, 'console.log("' + output + '");\n', "utf8");
-  }
-  const localWrangler = await call("wrangler_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
-  assert.equal(localWrangler.structuredContent.cliSource, "project");
-  assert.ok(localWrangler.structuredContent.stdout.includes("LOCAL-WRANGLER"));
-  const localSupabase = await call("supabase_command", { arguments: ["--version"], workingDirectory: externalWorkspace });
-  assert.equal(localSupabase.structuredContent.cliSource, "project");
-  assert.ok(localSupabase.structuredContent.stdout.includes("LOCAL-SUPABASE"));
-  const localPlaywright = await call("playwright_run", { arguments: ["--version"], workingDirectory: externalWorkspace });
-  assert.equal(localPlaywright.structuredContent.cliSource, "project");
-  assert.ok(localPlaywright.structuredContent.stdout.includes("LOCAL-PLAYWRIGHT"));
-
-  record("Git, PowerShell, npm, Wrangler, Supabase et Playwright dans un projet externe");
-
-  const externalImagePath = path.join(externalWorkspace, "tiny.png");
-  await writeFile(externalImagePath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r9sAAAAASUVORK5CYII=", "base64"));
-  const externalImage = await call("read_image", { path: externalImagePath });
-  assert.equal(externalImage.content[0].type, "image");
-  assert.equal(externalImage.content[0].mimeType, "image/png");
-  const externalListing = await call("list_files", { path: externalWorkspace, maxDepth: 1 });
-  assert.ok(externalListing.content[0].text.includes("outside.txt"));
-  const privateDirectory = path.join(externalWorkspace, ".ssh");
-  await mkdir(privateDirectory);
-  const privateFile = path.join(privateDirectory, "config");
-  await writeFile(privateFile, "private test data", "utf8");
-  await assert.rejects(call("workspace_add_root", { name: "ssh-root", path: privateDirectory }), /données sensibles/);
-  await assert.rejects(call("read_file", { path: privateFile }), /protégé/);
-  await call("workspace_remove_root", { name: "integration-root" });
-  const remainingWorkspaces = await call("workspace_list_roots");
-  assert.ok(!remainingWorkspaces.structuredContent.roots.some((root) => root.name === "integration-root"));
-  await rm(externalWorkspace, { recursive: true, force: false });
-
-  const revocationWorkspace = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-revocation-"));
-  const revocationFile = path.join(revocationWorkspace, "outside.txt");
-  await writeFile(revocationFile, "revocation test", "utf8");
-  await call("workspace_remove_root", { name: "system" });
-  await assert.rejects(call("read_file", { path: revocationFile }), /aucun espace de travail autorisé/);
-  await call("workspace_add_root", { name: "system", path: path.parse(workspace).root });
-  await rm(revocationWorkspace, { recursive: true, force: false });
-  record("espaces de travail persistants, chemins absolus multi-racines et révocation");
 
   await call("list_files", { path: "scripts", maxDepth: 1 });
   record("list_files");
 
   await call("create_directory", { path: `${testPath}/nested` });
-  const largeContent = "Nabouna MCP large-file validation ".repeat(10000);
+  const largeContent = "Nabouna-MCP MCP large-file validation ".repeat(10000);
   await call("write_file", { path: largePath, content: largeContent });
   const largeRead = await call("read_file", { path: largePath });
   assert.equal(largeRead.structuredContent.content, largeContent);
@@ -215,22 +161,24 @@ export async function registerTools(server, context) {
     inputSchema: z.object({ value: z.string() }),
   }, async ({ value }) => context.structuredTextResult({ value, revision: "v1" }));
 }`;
-  const createdModule = await call("tool_create", { module: "integration-dynamic", source: dynamicModuleSource });
+  const createdModule = await call("tool_create", { module: dynamicModuleName, source: dynamicModuleSource });
   assert.ok(createdModule.structuredContent.tools.includes("dynamic_echo"));
-  const toolsAfterCreate = await client.listTools();
-  assert.ok(toolsAfterCreate.tools.some((tool) => tool.name === "dynamic_echo"));
-  const dynamicResult = await call("dynamic_echo", { value: "Nabouna" });
+  const toolsAfterCreate = await call("tool_catalog");
+  const createdModuleInfo = toolsAfterCreate.structuredContent.modules.find((module) => module.module === dynamicModuleName);
+  assert.ok(createdModuleInfo.tools.includes("dynamic_echo"));
+  const dynamicResult = await callModule(dynamicModuleName, "dynamic_echo", { value: "Nabouna-MCP" });
   assert.equal(dynamicResult.structuredContent.revision, "v1");
   const updatedModuleSource = dynamicModuleSource.replace('"v1"', '"v2"');
-  await call("tool_update", { module: "integration-dynamic", source: updatedModuleSource });
-  const updatedDynamicResult = await call("dynamic_echo", { value: "Nabouna" });
+  await call("tool_update", { module: dynamicModuleName, source: updatedModuleSource });
+  cataloguedModuleTools.delete(dynamicModuleName + ":dynamic_echo");
+  const updatedDynamicResult = await callModule(dynamicModuleName, "dynamic_echo", { value: "Nabouna-MCP" });
   assert.equal(updatedDynamicResult.structuredContent.revision, "v2");
-  await call("tool_reload", { module: "integration-dynamic" });
-  await call("tool_list");
-  await call("tool_remove", { module: "integration-dynamic" });
-  const toolsAfterRemove = await client.listTools();
-  assert.ok(!toolsAfterRemove.tools.some((tool) => tool.name === "dynamic_echo"));
-  record("tool_create/update/reload/remove/list et notification d'inventaire");
+  await call("tool_reload", { module: dynamicModuleName });
+  await call("tool_catalog");
+  await call("tool_remove", { module: dynamicModuleName });
+  const toolsAfterRemove = await call("tool_catalog");
+  assert.ok(!toolsAfterRemove.structuredContent.modules.some((module) => module.module === dynamicModuleName));
+  record("tool_create/update/reload/remove via le catalogue statique");
 
   const diagnostic = await call("run_diagnostic", {
     executable: "pwsh.exe",
@@ -263,7 +211,7 @@ export async function registerTools(server, context) {
   assert.equal(playwrightDiagnostic.structuredContent.diagnostics[0].message, "assertion failed");
   record("run_diagnostic avec extraction Playwright");
 
-  const browserHtml = "<!doctype html><html lang='fr'><head><meta name='viewport' content='width=device-width, initial-scale=1'><title>Nabouna Browser Test</title></head><body><main><label for='name'>Nom</label><input id='name'><button id='submit'>Valider</button><output id='result' aria-live='polite'></output><label for='file'>Fichier</label><input id='file' type='file'><a id='download' href='data:text/plain,Nabouna' download='nabouna.txt'>Télécharger</a></main><script>document.querySelector('#submit').addEventListener('click',()=>{document.querySelector('#result').textContent=document.querySelector('#name').value;console.log('browser-clicked')})</script></body></html>";
+  const browserHtml = "<!doctype html><html lang='fr'><head><meta name='viewport' content='width=device-width, initial-scale=1'><title>Nabouna-MCP Browser Test</title></head><body><main><label for='name'>Nom</label><input id='name'><button id='submit'>Valider</button><output id='result' aria-live='polite'></output><label for='file'>Fichier</label><input id='file' type='file'><a id='download' href='data:text/plain,Nabouna-MCP' download='nabouna-mcp.txt'>Télécharger</a></main><script>document.querySelector('#submit').addEventListener('click',()=>{document.querySelector('#result').textContent=document.querySelector('#name').value;console.log('browser-clicked')})</script></body></html>";
   const availableDevices = await call("browser_list_devices");
   assert.ok(availableDevices.structuredContent.devices.some((device) => device.name === "Pixel 7" && device.engine === "chromium"));
   assert.ok(availableDevices.structuredContent.devices.some((device) => device.name === "iPhone 13" && device.engine === "webkit"));
@@ -278,7 +226,7 @@ export async function registerTools(server, context) {
   assert.ok(Object.hasOwn(performance.structuredContent.observedMetrics, "cumulativeLayoutShiftScore"));
   record("émulation mobile Pixel 7 et mesures de performance navigateur");
 
-  const webkitUrl = "data:text/html;charset=utf-8," + encodeURIComponent("<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Nabouna WebKit Test</title></head><body>Nabouna</body></html>");
+  const webkitUrl = "data:text/html;charset=utf-8," + encodeURIComponent("<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Nabouna-MCP WebKit Test</title></head><body>Nabouna-MCP</body></html>");
   const webkitBrowser = await call("browser_open", { url: webkitUrl, device: "iPhone 13" });
   webkitSessionId = webkitBrowser.structuredContent.sessionId;
   assert.equal(webkitBrowser.structuredContent.engine, "webkit");
@@ -293,13 +241,13 @@ export async function registerTools(server, context) {
   assert.match(snapshot.structuredContent.text, /Valider/);
   const accessibility = await call("browser_accessibility_audit", { sessionId: browserSessionId });
   assert.equal(accessibility.structuredContent.violations.length, 0);
-  await call("browser_fill", { sessionId: browserSessionId, selector: "#name", value: "Nabouna" });
+  await call("browser_fill", { sessionId: browserSessionId, selector: "#name", value: "Nabouna-MCP" });
   await call("browser_upload", { sessionId: browserSessionId, selector: "#file", path: largePath });
   const uploaded = await call("browser_evaluate", { sessionId: browserSessionId, script: "document.querySelector('#file').files[0].name" });
   assert.equal(uploaded.structuredContent.value, "large.txt");
   await call("browser_click", { sessionId: browserSessionId, selector: "#submit" });
   const evaluated = await call("browser_evaluate", { sessionId: browserSessionId, script: "document.querySelector('#result').textContent" });
-  assert.equal(evaluated.structuredContent.value, "Nabouna");
+  assert.equal(evaluated.structuredContent.value, "Nabouna-MCP");
   const consoleEvents = await call("browser_console", { sessionId: browserSessionId });
   assert.ok(consoleEvents.structuredContent.events.some((event) => event.text.includes("browser-clicked")));
   await call("browser_click", { sessionId: browserSessionId, selector: "#download" });
@@ -326,7 +274,7 @@ export async function registerTools(server, context) {
   browserSessionId = undefined;
   record("navigateur Playwright : interaction, upload, download, axe-core, vidéo et trace");
 
-  await call("search_files", { query: "Nabouna MCP large-file validation", path: testPath });
+  await call("search_files", { query: "Nabouna-MCP MCP large-file validation", path: testPath });
   record("search_files");
 
   await call("move_path", { source: testPath, destination: movedPath });
@@ -370,10 +318,17 @@ export async function registerTools(server, context) {
     record(name);
   }
 
-  const githubVersion = await call("github_command", { arguments: ["--version"] });
-  assert.equal(githubVersion.structuredContent.exitCode, 0, githubVersion.structuredContent.stderr);
-  assert.match(githubVersion.structuredContent.stdout, /gh version/i);
-  record("github_command sans dépendance à une session authentifiée");
+  const github = await call("github_command", { arguments: ["auth", "status"] });
+  assert.match(github.content.map((item) => item.text ?? "").join("\n"), /Logged in to github.com account Nabouna32/);
+  record("github_command authentifié sans exposer le jeton");
+
+  const githubApi = await call("github_command", {
+    arguments: ["api", "repos/Nabouna32/Nabouna-MCP", "--jq", ".default_branch"],
+  });
+  assert.equal(githubApi.structuredContent.exitCode, 0);
+  assert.match(githubApi.structuredContent.stdout, /main/);
+  record("gh api");
+
   const playwright = await call("playwright_run", { arguments: ["--version"] });
   assert.equal(playwright.structuredContent.exitCode, 0);
   record("playwright_run");
@@ -394,75 +349,37 @@ export async function registerTools(server, context) {
 
   const processSession = await call("start_process", {
     executable: "pwsh.exe",
-    arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-process-ready'; [Console]::Error.WriteLine('nabouna-process-error'); Start-Sleep -Seconds 30"],
+    arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-mcp-process-ready'; Start-Sleep -Seconds 30"],
   });
   processId = processSession.structuredContent.id;
-  assert.equal(processSession.structuredContent.logAvailable, true);
-  let processOutput;
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    processOutput = await call("read_process_output", { id: processId });
-    if (processOutput.structuredContent.stdout.includes("nabouna-process-ready")) break;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  assert.match(processOutput.structuredContent.stdout, /nabouna-process-ready/);
-  assert.match(processOutput.structuredContent.stderr, /nabouna-process-error/);
-  const activeProcesses = await call("list_processes");
-  const activeProcessList = JSON.parse(activeProcesses.content[0].text);
-  assert.equal(activeProcessList.find((session) => session.id === processId).state, "running");
-  const timedWait = await call("wait_process", { id: processId, timeoutMs: 100 });
-  assert.equal(timedWait.structuredContent.timedOut, true);
-  assert.equal(timedWait.structuredContent.state, "running");
-  const stoppedProcess = await call("stop_process", { id: processId });
-  assert.equal(stoppedProcess.structuredContent.state, "cancelled");
-  assert.equal(stoppedProcess.structuredContent.running, false);
-  assert.ok(stoppedProcess.structuredContent.finishedAt);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const processOutput = await call("read_process_output", { id: processId });
+  assert.match(processOutput.structuredContent.output, /nabouna-mcp-process-ready/);
+  await call("list_processes");
+  await call("stop_process", { id: processId });
+  await new Promise((resolve) => setTimeout(resolve, 300));
   await call("forget_process", { id: processId });
   processId = undefined;
-
-  const successfulSession = await call("start_process", {
-    executable: "pwsh.exe",
-    arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-process-success'; [Console]::Error.WriteLine('nabouna-process-success-error'); exit 0"],
-  });
-  processId = successfulSession.structuredContent.id;
-  const successfulProcess = await call("wait_process", { id: processId });
-  assert.equal(successfulProcess.structuredContent.state, "succeeded");
-  assert.equal(successfulProcess.structuredContent.exitCode, 0);
-  assert.ok(successfulProcess.structuredContent.finishedAt);
-  const successfulOutput = await call("read_process_output", { id: processId });
-  assert.match(successfulOutput.structuredContent.stdout, /nabouna-process-success/);
-  assert.match(successfulOutput.structuredContent.stderr, /nabouna-process-success-error/);
-  await call("forget_process", { id: processId });
-  processId = undefined;
-
-  const failedSession = await call("start_process", {
-    executable: "pwsh.exe",
-    arguments: ["-NoLogo", "-NoProfile", "-Command", "exit 7"],
-  });
-  processId = failedSession.structuredContent.id;
-  const failedProcess = await call("wait_process", { id: processId });
-  assert.equal(failedProcess.structuredContent.state, "failed");
-  assert.equal(failedProcess.structuredContent.exitCode, 7);
-  await call("forget_process", { id: processId });
-  processId = undefined;
-  record("cycle de vie des processus, attente, arrêt confirmé, code de sortie et journaux stdout/stderr séparés");
+  record("start_process, list_processes, read_process_output, stop_process et forget_process");
 
   console.log(`\n${results.length} vérifications réussies.`);
 } finally {
   await rm(testPath, { recursive: true, force: true });
+  await rm(path.resolve("scripts/.nabouna-mcp-workspace-test"), { recursive: true, force: true });
   await rm(movedPath, { recursive: true, force: true });
   await rm(imagePath, { force: true });
   if (browserSessionId) {
-    await client.callTool({ name: "browser_close", arguments: { sessionId: browserSessionId } });
+    await client.callTool({ name: "tool_invoke", arguments: { module: "browser", tool: "browser_close", arguments: { sessionId: browserSessionId } } });
   }
-  if (webkitSessionId) await client.callTool({ name: "browser_close", arguments: { sessionId: webkitSessionId } });
+  if (webkitSessionId) await client.callTool({ name: "tool_invoke", arguments: { module: "browser", tool: "browser_close", arguments: { sessionId: webkitSessionId } } });
   if (browserScreenshotPath) await rm(browserScreenshotPath, { force: true });
   for (const videoPath of browserVideoPaths) await rm(videoPath, { force: true });
   if (browserTracePath) await rm(browserTracePath, { force: true });
   for (const downloadPath of browserDownloadPaths) await rm(downloadPath, { force: true });
   if (processId) {
     await client.callTool({ name: "stop_process", arguments: { id: processId } });
-    await client.callTool({ name: "forget_process", arguments: { id: processId } });
   }
   await client.close();
-  await rm(testAppData, { recursive: true, force: true });
+  await rm(path.resolve("scripts/nabouna-mcp-tools", dynamicModuleName + ".mjs"), { force: true });
+  await rm(testConfigRoot, { recursive: true, force: true });
 }

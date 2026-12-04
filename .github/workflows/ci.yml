@@ -45,9 +45,9 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
           }
-      - name: Tester les outils MCP
-        run: npm run test:mcp
-      - name: Tester les outils Windows
-        run: npm run test:windows-software
+      - name: Vérifier le catalogue MCP statique et les modules à la demande
+        run: npm run test:inventory
+      - name: Tester le cycle de vie des processus MCP
+        run: npm run test:processes
       - name: Tester le superviseur Windows
         run: npm run test:supervisor

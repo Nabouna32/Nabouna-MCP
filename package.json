@@ -1,9 +1,9 @@
 {
   "name": "nabouna-mcp",
-  "version": "0.12.0",
+  "version": "0.14.0",
   "private": true,
   "license": "MIT",
-  "description": "Serveur MCP personnel pour Windows et les projets locaux",
+  "description": "Serveur MCP local multi-projets, catalogue dynamique et exécution des outils",
   "engines": {
     "node": "26.x"
   },
@@ -14,7 +14,8 @@
     "start": "pwsh -NoLogo -NoProfile -File scripts/start-nabouna-tunnel.ps1",
     "supervisor": "node scripts/supervisor.mjs",
     "test:supervisor": "node scripts/test-supervisor.mjs",
-    "test:windows-software": "node scripts/test-windows-software.mjs"
+    "test:inventory": "node --test tests/nabouna-mcp-inventory.test.mjs",
+    "test:processes": "node --test tests/nabouna-mcp-processes.test.mjs"
   },
   "dependencies": {
     "@axe-core/playwright": "4.14.1",
