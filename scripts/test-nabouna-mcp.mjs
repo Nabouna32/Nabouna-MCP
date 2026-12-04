@@ -397,6 +397,7 @@ export async function registerTools(server, context) {
     arguments: ["-NoLogo", "-NoProfile", "-Command", "Write-Output 'nabouna-process-ready'; [Console]::Error.WriteLine('nabouna-process-error'); Start-Sleep -Seconds 30"],
   });
   processId = processSession.structuredContent.id;
+  assert.equal(processSession.structuredContent.logAvailable, true);
   let processOutput;
   for (let attempt = 0; attempt < 100; attempt += 1) {
     processOutput = await call("read_process_output", { id: processId });
