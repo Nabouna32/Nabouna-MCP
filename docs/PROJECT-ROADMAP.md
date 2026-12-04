@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
-- **Version :** 1.0
-- **Mis à jour le :** 2026-12-04 04:01:55 (Europe/Paris)
+- **Version :** 1.1
+- **Mis à jour le :** 2026-12-04 04:38:33 (Europe/Paris)
 
 ## Objectif
 
@@ -9,10 +9,11 @@ Construire un MCP personnel central, indépendant des applications qu'il adminis
 
 ## État de la migration
 
-- [x] Créer le dépôt privé Nabouna32/Nabouna-MCP.
+- [x] Créer le dépôt indépendant Nabouna32/Nabouna-MCP.
 - [x] Extraire une copie indépendante du MCP 0.10.0 et de ses 70 outils.
 - [x] Créer un manifeste npm propre au MCP.
-- [ ] Valider le dépôt indépendant par GitHub Actions avant tout changement du tunnel.
+- [x] Valider le socle par GitHub Actions sur le SHA `274dee67dbb71aa52b02fcb096d5ad020560a252` (run `47260468523`).
+- [ ] Auditer le dépôt et son historique avant publication publique.
 - [ ] Reconfigurer le serveur pour un accès multi-disques et multi-projets avec des chemins explicites.
 - [ ] Ajouter la configuration persistante des espaces de travail et des machines/appareils.
 - [ ] Construire le manifeste de poste Windows et le processus de reconstruction après formatage.
@@ -45,6 +46,6 @@ Une reconstruction doit produire un rapport de conformité, signaler les éléme
 
 - L'accès global utilise les permissions réelles du compte Windows ; il ne contourne ni UAC, ni ACL, ni authentification.
 - Les outils doivent afficher les cibles absolues et distinguer lecture, écriture et suppression.
-- Les opérations destructrices doivent exiger une cible explicite et une confirmation adaptée.
+- Les opérations destructrices doivent viser une cible explicite et exiger une confirmation adaptée.
 - Aucun secret ne doit être exporté dans un manifeste ou un dépôt Git.
 - Le tunnel ne bascule qu'après CI verte, démarrage du nouveau serveur, découverte des outils et test de connexion effectifs.
