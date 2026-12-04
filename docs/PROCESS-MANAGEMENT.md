@@ -51,7 +51,7 @@ Entrées :
 - `workingDirectory` (facultatif, par défaut `.`) : dossier de travail.
 - `environment` (facultatif) : variables d'environnement à ajouter ou remplacer.
 
-L'outil renvoie un identifiant unique, le PID lorsqu'il est disponible, le dossier de travail et l'état initial. Le processus continue indépendamment de l'appel MCP initial tant que le serveur et le processus restent opérationnels.
+L'outil renvoie un identifiant unique, le PID lorsqu'il est disponible, le dossier de travail, l'état initial et `logAvailable: true` lorsque les fichiers journaux sont créés. Le processus continue indépendamment de l'appel MCP initial tant que le serveur et le processus restent opérationnels.
 
 Exemple de demande : « Lance la compilation de Kodi dans son dossier et suis son avancement. »
 
