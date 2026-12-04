@@ -28,6 +28,7 @@ async function runExecutable(executable, args) {
       stdout: JSON.stringify([
         { registryId: "App.Product", name: "Application Exemple", version: "2.0", publisher: "Éditeur", installDate: "20261204", estimatedSizeKb: 2048, scope: "machine", registryView: "64-bit" },
         { registryId: "App.Product", name: "Application Exemple", version: "2.0", publisher: "Éditeur", installDate: "20261204", estimatedSizeKb: 2048, scope: "machine", registryView: "32-bit" },
+        { registryId: "App.Product.Copy", name: "Application Exemple", version: "2.0", publisher: "Éditeur", installDate: "20261204", estimatedSizeKb: 2048, scope: "machine", registryView: "64-bit" },
         { registryId: "User.Product", name: "Application Utilisateur", version: "", publisher: "", installDate: "", estimatedSizeKb: null, scope: "user", registryView: "64-bit" },
       ]),
       stderr: "",
@@ -53,7 +54,8 @@ assert.deepEqual([...tools.keys()], [
 ]);
 
 const inventory = (await tools.get("windows_list_installed_software").handler({})).structuredContent;
-assert.equal(inventory.count, 2);
+assert.equal(inventory.count, 3);
+assert.equal(inventory.software.filter((item) => item.name === "Application Exemple").length, 2);
 assert.deepEqual(inventory.software[0].registryViews, ["64-bit", "32-bit"]);
 assert.equal(inventory.software[0].estimatedSizeMB, 2);
 assert.equal(inventory.software[0].source, "windows-uninstall-registry");
