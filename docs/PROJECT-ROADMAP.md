@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
 - **Version :** 3.1
-- **Mis à jour le :** 2026-12-04 22:51:12 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 23:28:15 (Europe/Paris)
 
 ## Objectif
 
@@ -37,6 +37,7 @@ GitHub, Supabase et Cloudflare restent accessibles par leurs connecteurs dédié
 - [x] Restaurer le paramètre `workingDirectory` de `run_powershell` pour cibler directement un dossier du workspace.
 - [x] Isoler les clés de contrôle du tunnel du processus MCP avec un point d'entrée qui les retire avant le chargement des outils.
 - [x] Charger explicitement le profil tunnel depuis `%APPDATA%\tunnel-client`, transmettre son dossier à tunnel-client et demander la clé masquée lorsqu'elle n'est pas déjà présente.
+- [x] Restaurer dans le lanceur Nabouna-MCP le terminal PowerShell lisible et coloré de l'ancien Namesia, avec horodatage local, niveaux, composants, outils MCP et contexte dispatcher.
 - [x] Vérifier le profil local `nabouna-mcp` sans modifier l'ancien profil ; après bascule, le port santé 8081 répond `ready`.
 
 - [x] Supprimer les modules et tests spécialisés Windows ainsi que l'ancien registre multi-racines devenus orphelins.
