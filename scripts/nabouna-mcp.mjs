@@ -50,6 +50,7 @@ function processSessionSnapshot(session) {
     arguments: session.arguments,
     workingDirectory: formatWorkspacePath(session.cwd),
     pid: session.pid,
+    logAvailable: true,
     state: session.state,
     running,
     exitCode: session.exitCode,
