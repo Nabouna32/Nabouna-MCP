@@ -1,7 +1,7 @@
 # Nabouna-MCP
 
-- **Version :** 1.4
-- **Mis à jour le :** 2026-12-04 05:25:30 (Europe/Paris)
+- **Version :** 1.5
+- **Mis à jour le :** 2026-12-04 08:44:34 (Europe/Paris)
 
 Serveur MCP personnel pour Windows, les projets locaux et les outils de développement. Le serveur fonctionne localement et le tunnel expose son transport MCP à ChatGPT.
 
@@ -19,7 +19,7 @@ Serveur MCP personnel pour Windows, les projets locaux et les outils de dévelop
 
 Le dépôt indépendant reprend la base MCP 0.10.0 extraite de Namesia. Le serveur historique reste actif dans son dépôt d'origine jusqu'à validation complète de la migration et du raccordement ChatGPT.
 
-Le serveur expose 80 outils intégrés, navigateur et diagnostic. PowerShell et les commandes locales disposent des permissions du compte Windows qui lance le serveur ; le MCP n'est pas une sandbox.
+Le serveur expose 85 outils intégrés, navigateur, diagnostic et inventaire Windows. Les opérations Windows utilisent les permissions réelles du compte qui lance le serveur. PowerShell et les commandes locales disposent des permissions du compte Windows qui lance le serveur ; le MCP n'est pas une sandbox.
 
 ## Espaces de travail et accès disque
 
@@ -76,6 +76,19 @@ Les commandes Git, PowerShell, npm, Deno, Wrangler, Supabase et Playwright accep
 
 GitHub Actions rejoue les contrôles sur un runner Windows propre : installation reproductible, audit des dépendances, navigateurs Playwright, syntaxe JavaScript et PowerShell, intégration MCP multi-projets et superviseur. Le résultat CI du SHA exact reste obligatoire avant fusion.
 
+## Inventaire et gestion des logiciels Windows
+
+La première étape est volontairement en lecture seule : Nabouna-MCP peut inventorier les entrées de désinstallation du registre Windows (machine 64 bits, machine 32 bits et utilisateur courant), détecter Windows Package Manager (`winget`), lister ses paquets, rechercher un logiciel et afficher les métadonnées d'un identifiant exact.
+
+- `windows_list_installed_software` : inventaire registre dédoublonné, avec nom, version, éditeur, portée, date et taille déclarée lorsqu'elle existe.
+- `windows_package_manager_status` : disponibilité, chemin et version de `winget`.
+- `windows_list_winget_packages` : liste des paquets reconnus par `winget`.
+- `windows_search_software` : recherche dans une source `winget`.
+- `windows_show_software` : détails d'un paquet identifié exactement.
+
+L'inventaire registre ne détecte pas nécessairement les applications portables ou les logiciels sans entrée de désinstallation. La taille déclarée est indicative. Les résultats `winget` conservent leur sortie brute afin de ne pas perdre des colonnes propres à la version installée.
+
+Cette première étape ne lance aucune installation, mise à jour ni désinstallation. Ces opérations viendront ensuite avec identification exacte du paquet, vérification des métadonnées et accord préalable du propriétaire pour tout téléchargement susceptible de dépasser 1 Go. L'absence de `winget` est signalée explicitement : aucun gestionnaire de paquets de remplacement n'est invoqué silencieusement.
 ## Reconstruction du poste
 
 La reconstruction du poste est un objectif de conception : manifeste des logiciels et versions, fonctionnalités Windows, outils de développement, projets, paramètres non sensibles, navigateurs, services et tâches planifiées.
