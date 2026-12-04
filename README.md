@@ -68,6 +68,8 @@ npm audit --audit-level=high
 
 La CI GitHub Actions exécute le test déterministe d'inventaire sur un runner Windows propre : 40 outils statiques, découverte des modules, récupération des schémas et invocation à la demande. `npm run test:mcp` est la suite d'intégration complète à lancer sur le PC réel ; elle vérifie notamment les navigateurs installés, GitHub CLI authentifié, les outils de développement et les processus. Les parcours dépendant du PC réel restent à valider sur cette machine.
 
+**Guide détaillé :** [Commandes et suivi des processus](docs/PROCESS-MANAGEMENT.md).
+
 ## Connecteurs externes
 
 GitHub, Supabase et Cloudflare restent accessibles par leurs connecteurs dédiés lorsqu'ils sont disponibles. Le MCP local fournit les commandes et capacités de la machine ; il ne prétend pas remplacer automatiquement les connecteurs ni leurs permissions.
