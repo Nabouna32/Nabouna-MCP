@@ -49,5 +49,7 @@ jobs:
         run: npm run test:inventory
       - name: Tester le cycle de vie des processus MCP
         run: npm run test:processes
+      - name: Vérifier l'isolation des secrets du tunnel
+        run: npm run test:security
       - name: Tester le superviseur Windows
         run: npm run test:supervisor

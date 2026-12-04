@@ -600,7 +600,7 @@ export async function registerTools(server, context) {
               transferSize: entry.transferSize,
             })),
         },
-        observedMetrics: window.__nabouna-mcpPerformanceMetrics ? { ...window.__nabouna-mcpPerformanceMetrics } : null,
+        observedMetrics: window["__nabouna-mcpPerformanceMetrics"] ? { ...window["__nabouna-mcpPerformanceMetrics"] } : null,
       };
     });
     metrics.resources.largest = metrics.resources.largest.map((resource) => ({

@@ -1,17 +1,18 @@
 # Nabouna-MCP
 
-- **Version :** 2.0
-- **Mis à jour le :** 2026-12-04 14:29:38 (Europe/Paris)
+- **Version :** 2.1
+- **Mis à jour le :** 2026-12-04 22:29:09 (Europe/Paris)
 
 Serveur MCP local généraliste, utilisable depuis ChatGPT Web pour agir sur les projets et l'environnement de développement de la machine hôte.
 
 ## Architecture de référence
 
-Le serveur reprend l'architecture **Nabouna-MCP 0.14.0**, portée depuis le MCP Namesia après les PR [#534](https://github.com/Nabouna32/Namesia/pull/534), [#536](https://github.com/Nabouna32/Namesia/pull/536), [#538](https://github.com/Nabouna32/Namesia/pull/538) et [#540](https://github.com/Nabouna32/Namesia/pull/540).
+Le serveur reprend la base **Nabouna-MCP 0.14.0**, portée depuis le MCP Namesia après les PR [#534](https://github.com/Nabouna32/Namesia/pull/534), [#536](https://github.com/Nabouna32/Namesia/pull/536), [#538](https://github.com/Nabouna32/Namesia/pull/538) et [#540](https://github.com/Nabouna32/Namesia/pull/540), puis l'enrichit en **version 0.15.0** dans le dépôt indépendant.
 
-- `scripts/nabouna-mcp.mjs` : serveur MCP, fichiers, commandes, PowerShell, Git, processus et outils de développement.
+- `scripts/run-nabouna-mcp.mjs` : point d'entrée stdio qui retire les clés du tunnel de l'environnement avant de charger le serveur.
+- `scripts/nabouna-mcp.mjs` : cœur MCP, fichiers, commandes, PowerShell, Git, processus et outils de développement.
 - `scripts/nabouna-mcp-tools/` : modules intégrés d'édition, navigateur, diagnostics, espaces de travail et gestion dynamique.
-- **40 outils MCP stables** exposés au client.
+- **41 outils MCP stables** exposés au client.
 - `tool_catalog` découvre les modules, leurs opérations et leurs schémas.
 - `tool_invoke` valide les arguments avec le schéma réel du module puis exécute l'opération.
 - Les modules personnalisés peuvent être créés, mis à jour, rechargés et retirés sans modifier l'inventaire statique du serveur.
@@ -32,8 +33,8 @@ Les chemins relatifs sont résolus depuis le workspace actif. Ajouter un projet 
 ## Capacités principales
 
 - **Fichiers :** exploration, lecture, écriture, création, déplacement et suppression, avec lecture ciblée et checkpoints.
-- **Commandes :** PowerShell, commandes système, Git, GitHub CLI, npm, Deno, Wrangler, Supabase et Playwright.
-- **Processus :** démarrage de tâches longues, consultation des états et récupération des sorties.
+- **Commandes :** PowerShell avec dossier de travail sélectionnable, commandes système, Git, GitHub CLI, npm, Deno, Wrangler, Supabase et Playwright.
+- **Processus :** démarrage et attente des tâches longues, états explicites, journaux stdout/stderr séparés, arrêt confirmé et récupération des résultats. Les sessions restent en mémoire et ne survivent pas au redémarrage du serveur ; voir le [guide détaillé](docs/PROCESS-MANAGEMENT.md).
 - **Navigateur :** Chromium et WebKit via Playwright, onglets, interactions, captures, console, réseau, téléchargements et audits d'accessibilité.
 - **Diagnostics :** normalisation des rapports TypeScript, ESLint, SARIF, JUnit, Playwright et JSON.
 - **Modules :** découverte et exécution à la demande, plus gestion des modules personnalisés.
@@ -50,11 +51,13 @@ npx playwright install chromium webkit
 npm start
 ```
 
-`npm start` utilise le lanceur local et le superviseur du tunnel. Pour démarrer uniquement le serveur MCP en transport stdio :
+`npm start` utilise le lanceur local et le superviseur du tunnel. Le profil doit exister dans `%APPDATA%\\tunnel-client\\nabouna-mcp.yaml` et lancer `scripts/run-nabouna-mcp.ps1`, qui appelle le point d'entrée sécurisé `scripts/run-nabouna-mcp.mjs`. Le lanceur demande la clé du tunnel de manière masquée si `CONTROL_PLANE_API_KEY` n'est pas déjà définie dans la session ; il ne l'enregistre pas sur disque. Le profil YAML reste local et n'est pas commité ; la clé n'y est jamais stockée, seule la référence `env:CONTROL_PLANE_API_KEY` y figure pour l'authentification.
 
 ```powershell
 npm run mcp
 ```
+
+Cette commande démarre uniquement le serveur en transport stdio ; elle ne démarre pas le tunnel.
 
 Le PC doit être allumé, la session Windows ouverte et le serveur local démarré pour que les outils locaux soient disponibles. Un dépôt GitHub ne maintient pas la machine allumée.
 
@@ -64,10 +67,11 @@ Le PC doit être allumé, la session Windows ouverte et le serveur local démarr
 npm run test:mcp
 npm run test:inventory
 npm run test:processes
+npm run test:security
 npm audit --audit-level=high
 ```
 
-La CI GitHub Actions exécute les tests d'inventaire et de cycle de vie des processus sur un runner Windows propre : 40 outils statiques, découverte des modules, récupération des schémas, invocation à la demande, lancement, lecture et arrêt de processus. `npm run test:mcp` est la suite d'intégration complète à lancer sur le PC réel ; elle vérifie notamment les navigateurs installés, GitHub CLI authentifié, les outils de développement et les processus. Les parcours dépendant du PC réel restent à valider sur cette machine.
+La CI GitHub Actions valide l'inventaire, le cycle de vie des processus, l'isolation des secrets, le superviseur, la syntaxe et l'audit npm sur un runner Windows propre : 41 outils statiques, découverte des modules, récupération des schémas, invocation à la demande, suivi des états, attente, journaux séparés, arrêt confirmé et retrait des clés de tunnel de l'environnement MCP. `npm run test:mcp` est la suite d'intégration complète à lancer sur le PC réel ; elle vérifie notamment les navigateurs installés, GitHub CLI authentifié, les outils de développement et les processus. Les parcours dépendant du PC réel restent à valider sur cette machine.
 
 **Guide détaillé :** [Commandes et suivi des processus](docs/PROCESS-MANAGEMENT.md).
 

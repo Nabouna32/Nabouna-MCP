@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import path from "node:path";
 
-test("le MCP suit les processus courts et persistants", async () => {
+test("le MCP suit les processus, attend leur fin et conserve des journaux séparés", async () => {
   const configRoot = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-process-test-"));
   const client = new Client({ name: "nabouna-mcp-process-test", version: "1.0.0" });
   const transport = new StdioClientTransport({
@@ -16,63 +16,116 @@ test("le MCP suit les processus courts et persistants", async () => {
     env: { ...process.env, LOCALAPPDATA: configRoot, HOME: configRoot },
   });
 
-  async function findProcess(id) {
-    const result = await client.callTool({ name: "list_processes", arguments: {} });
+  async function startProcess(argumentsList) {
+    const result = await client.callTool({
+      name: "start_process",
+      arguments: {
+        executable: process.execPath,
+        arguments: argumentsList,
+        workingDirectory: ".",
+      },
+    });
     assert.ok(!result.isError);
-    const sessions = JSON.parse(result.content.map((item) => item.text ?? "").join("\n"));
-    return sessions.find((session) => session.id === id);
+    assert.ok(result.structuredContent.id);
+    return result.structuredContent.id;
   }
 
-  async function waitForExit(id) {
-    for (let attempt = 0; attempt < 80; attempt += 1) {
-      const session = await findProcess(id);
-      if (session && (session.exitCode !== null || session.error !== null)) return session;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error("Le processus n'a pas terminé dans le délai du test.");
+  async function forgetProcess(id) {
+    const result = await client.callTool({ name: "forget_process", arguments: { id } });
+    assert.ok(!result.isError);
+    assert.equal(result.structuredContent.forgotten, true);
   }
 
   try {
     await client.connect(transport);
 
-    const short = await client.callTool({
-      name: "start_process",
-      arguments: {
-        executable: process.execPath,
-        arguments: ["-e", "process.stdout.write('process-test-complete')"],
-        workingDirectory: ".",
-      },
+    const shortId = await startProcess([
+      "-e",
+      "process.stdout.write('process-test-stdout'); process.stderr.write('process-test-stderr')",
+    ]);
+    const completed = await client.callTool({
+      name: "wait_process",
+      arguments: { id: shortId },
     });
-    assert.ok(!short.isError);
-    const shortId = short.structuredContent.id;
-    const completed = await waitForExit(shortId);
-    assert.equal(completed.exitCode, 0);
-    const output = await client.callTool({ name: "read_process_output", arguments: { id: shortId } });
-    assert.ok(!output.isError);
-    assert.match(output.structuredContent.output, /process-test-complete/);
-    const forgotten = await client.callTool({ name: "forget_process", arguments: { id: shortId } });
-    assert.ok(!forgotten.isError);
+    assert.ok(!completed.isError);
+    assert.equal(completed.structuredContent.state, "succeeded");
+    assert.equal(completed.structuredContent.running, false);
+    assert.equal(completed.structuredContent.exitCode, 0);
+    assert.ok(completed.structuredContent.startedAt);
+    assert.ok(completed.structuredContent.spawnedAt);
+    assert.ok(completed.structuredContent.finishedAt);
 
-    const long = await client.callTool({
-      name: "start_process",
-      arguments: {
-        executable: process.execPath,
-        arguments: ["-e", "setInterval(() => {}, 1000)"],
-        workingDirectory: ".",
-      },
+    const output = await client.callTool({
+      name: "read_process_output",
+      arguments: { id: shortId },
     });
-    assert.ok(!long.isError);
-    const longId = long.structuredContent.id;
-    const running = await findProcess(longId);
-    assert.equal(running.running, true);
+    assert.ok(!output.isError);
+    assert.match(output.structuredContent.output, /process-test-stdout/);
+    assert.match(output.structuredContent.output, /process-test-stderr/);
+    assert.match(output.structuredContent.stdout, /process-test-stdout/);
+    assert.doesNotMatch(output.structuredContent.stdout, /process-test-stderr/);
+    assert.match(output.structuredContent.stderr, /process-test-stderr/);
+    assert.doesNotMatch(output.structuredContent.stderr, /process-test-stdout/);
+    const cleared = await client.callTool({ name: "read_process_output", arguments: { id: shortId, clear: true } });
+    assert.ok(!cleared.isError);
+    assert.match(cleared.structuredContent.stdout, /process-test-stdout/);
+    assert.match(cleared.structuredContent.stderr, /process-test-stderr/);
+    const emptyOutput = await client.callTool({ name: "read_process_output", arguments: { id: shortId } });
+    assert.ok(!emptyOutput.isError);
+    assert.equal(emptyOutput.structuredContent.output, "");
+    assert.equal(emptyOutput.structuredContent.stdout, "");
+    assert.equal(emptyOutput.structuredContent.stderr, "");
+    await forgetProcess(shortId);
+
+    const failedId = await startProcess([
+      "-e",
+      "process.stderr.write('process-test-failure'); process.exit(7)",
+    ]);
+    const failed = await client.callTool({
+      name: "wait_process",
+      arguments: { id: failedId, timeoutMs: 10000 },
+    });
+    assert.ok(!failed.isError);
+    assert.equal(failed.structuredContent.state, "failed");
+    assert.equal(failed.structuredContent.exitCode, 7);
+    const failedOutput = await client.callTool({
+      name: "read_process_output",
+      arguments: { id: failedId },
+    });
+    assert.ok(!failedOutput.isError);
+    assert.match(failedOutput.structuredContent.stderr, /process-test-failure/);
+    await forgetProcess(failedId);
+
+    const longId = await startProcess(["-e", "setInterval(() => {}, 1000)"]);
+    const timedOut = await client.callTool({
+      name: "wait_process",
+      arguments: { id: longId, timeoutMs: 1000 },
+    });
+    assert.ok(!timedOut.isError);
+    assert.equal(timedOut.structuredContent.timedOut, true);
+    assert.equal(timedOut.structuredContent.state, "running");
+    assert.equal(timedOut.structuredContent.running, true);
+
+    const addedWorkspace = await client.callTool({ name: "workspace_add", arguments: { name: "process-workspace-test", path: configRoot } });
+    assert.ok(!addedWorkspace.isError);
+    const selectedWorkspace = await client.callTool({ name: "workspace_select", arguments: { name: "process-workspace-test" } });
+    assert.ok(!selectedWorkspace.isError);
+    const processList = await client.callTool({ name: "list_processes", arguments: {} });
+    const processSessions = JSON.parse(processList.content[0].text);
+    const longSession = processSessions.find((session) => session.id === longId);
+    assert.equal(longSession.workingDirectory, ".");
+    const restoredWorkspace = await client.callTool({ name: "workspace_select", arguments: { name: "nabouna-mcp" } });
+    assert.ok(!restoredWorkspace.isError);
+    const removedWorkspace = await client.callTool({ name: "workspace_remove", arguments: { name: "process-workspace-test" } });
+    assert.ok(!removedWorkspace.isError);
 
     const stopped = await client.callTool({ name: "stop_process", arguments: { id: longId } });
     assert.ok(!stopped.isError);
     assert.equal(stopped.structuredContent.stopped, true);
-    const stoppedSession = await waitForExit(longId);
-    assert.notEqual(stoppedSession.exitCode, null);
-    const cleanup = await client.callTool({ name: "forget_process", arguments: { id: longId } });
-    assert.ok(!cleanup.isError);
+    assert.equal(stopped.structuredContent.state, "cancelled");
+    assert.equal(stopped.structuredContent.running, false);
+    assert.ok(stopped.structuredContent.finishedAt);
+    await forgetProcess(longId);
   } finally {
     await client.close();
     await rm(configRoot, { recursive: true, force: true });

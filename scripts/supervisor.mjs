@@ -13,6 +13,7 @@ const TUNNEL_CLIENT_PATH = process.env.NABOUNA_MCP_TUNNEL_CLIENT ?? path.join(ho
 const WATCHED_FILES = new Set([
   "package.json",
   "scripts/nabouna-mcp.mjs",
+  "scripts/run-nabouna-mcp.mjs",
   "scripts/run-nabouna-mcp.ps1",
   "scripts/workspace-registry.mjs",
   "scripts/restart-control.mjs",
