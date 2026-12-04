@@ -1,7 +1,7 @@
 # Nabouna-MCP
 
 - **Version :** 2.0
-- **Mis à jour le :** 2026-12-04 14:27:22 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 14:29:38 (Europe/Paris)
 
 Serveur MCP local généraliste, utilisable depuis ChatGPT Web pour agir sur les projets et l'environnement de développement de la machine hôte.
 
@@ -63,10 +63,11 @@ Le PC doit être allumé, la session Windows ouverte et le serveur local démarr
 ```powershell
 npm run test:mcp
 npm run test:inventory
+npm run test:processes
 npm audit --audit-level=high
 ```
 
-La CI GitHub Actions exécute le test déterministe d'inventaire sur un runner Windows propre : 40 outils statiques, découverte des modules, récupération des schémas et invocation à la demande. `npm run test:mcp` est la suite d'intégration complète à lancer sur le PC réel ; elle vérifie notamment les navigateurs installés, GitHub CLI authentifié, les outils de développement et les processus. Les parcours dépendant du PC réel restent à valider sur cette machine.
+La CI GitHub Actions exécute les tests d'inventaire et de cycle de vie des processus sur un runner Windows propre : 40 outils statiques, découverte des modules, récupération des schémas, invocation à la demande, lancement, lecture et arrêt de processus. `npm run test:mcp` est la suite d'intégration complète à lancer sur le PC réel ; elle vérifie notamment les navigateurs installés, GitHub CLI authentifié, les outils de développement et les processus. Les parcours dépendant du PC réel restent à valider sur cette machine.
 
 **Guide détaillé :** [Commandes et suivi des processus](docs/PROCESS-MANAGEMENT.md).
 
