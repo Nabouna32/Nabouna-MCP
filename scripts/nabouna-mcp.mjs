@@ -984,6 +984,7 @@ server.registerTool(
       signal: null,
       error: null,
       stopRequested: false,
+      stopConfirmed: false,
     };
     processSessions.set(id, session);
 
@@ -1014,7 +1015,7 @@ server.registerTool(
         if (failedStream !== undefined) {
           session.error = failedStream.reason instanceof Error ? failedStream.reason.message : String(failedStream.reason);
         }
-        if (session.stopRequested) session.state = "cancelled";
+        if (session.stopConfirmed) session.state = "cancelled";
         else if (session.error !== null || signal !== null || code !== 0) session.state = "failed";
         else session.state = "succeeded";
         resolveCompletion(processSessionSnapshot(session));
@@ -1126,15 +1127,19 @@ server.registerTool(
         }
         throw new Error(result.stderr || result.stdout || "Échec de l'arrêt de l'arbre de processus.");
       }
+      session.stopConfirmed = true;
     } else {
       const killed = session.child.kill("SIGTERM");
       if (!killed && isProcessActive(session)) {
         session.stopRequested = false;
         throw new Error("Le processus n'a pas accepté la demande d'arrêt.");
       }
+      session.stopConfirmed = killed;
     }
     const finalState = await session.completion;
-    return structuredTextResult({ ...finalState, stopped: finalState.state === "cancelled" });
+    if (session.stopConfirmed && finalState.state !== "cancelled") session.state = "cancelled";
+    const currentState = processSessionSnapshot(session);
+    return structuredTextResult({ ...currentState, stopped: session.stopConfirmed && currentState.state === "cancelled" });
   },
 );
 
