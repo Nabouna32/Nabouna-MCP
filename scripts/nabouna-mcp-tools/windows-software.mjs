@@ -22,13 +22,18 @@ foreach ($location in $locations) {
           $displayName = $entry.GetValue('DisplayName')
           if ([string]::IsNullOrWhiteSpace([string]$displayName)) { continue }
           $estimatedSize = $entry.GetValue('EstimatedSize')
+          $estimatedSizeKb = $null
+          if ($null -ne $estimatedSize) {
+            $parsedSize = 0.0
+            if ([double]::TryParse([string]$estimatedSize, [ref]$parsedSize)) { $estimatedSizeKb = $parsedSize }
+          }
           $items.Add([pscustomobject]@{
             registryId = $subKeyName
             name = [string]$displayName
             version = [string]$entry.GetValue('DisplayVersion')
             publisher = [string]$entry.GetValue('Publisher')
             installDate = [string]$entry.GetValue('InstallDate')
-            estimatedSizeKb = if ($null -eq $estimatedSize) { $null } else { [double]$estimatedSize }
+            estimatedSizeKb = $estimatedSizeKb
             scope = $location.Scope
             registryView = $location.ViewName
           })
