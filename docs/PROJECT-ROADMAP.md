@@ -1,15 +1,16 @@
 # Feuille de route — Nabouna-MCP
 
-- **Version :** 1.9
-- **Mis à jour le :** 2026-12-04 09:09:00 (Europe/Paris)
+- **Version :** 2.0
+- **Mis à jour le :** 2026-12-04 09:20:00 (Europe/Paris)
 
 ## Objectif
 
-Construire un MCP personnel central, indépendant des applications qu'il administre, capable de piloter Windows, plusieurs disques et projets, les outils de développement et les appareils connectés.
+Construire un MCP personnel central, indépendant des applications qu'il administre, capable de piloter Windows, plusieurs disques et projets, les outils de développement et les appareils connectés. L'agent connecté doit pouvoir découvrir les capacités, comprendre les outils et savoir les employer à partir de leurs descriptions et ressources MCP.
 
 ## Socle indépendant
 
 - [x] Créer le dépôt public Nabouna32/Nabouna-MCP et protéger main.
+- [x] Distribuer le dépôt sous licence MIT (choix confirmé par le propriétaire ; fichier LICENSE).
 - [x] Extraire une copie indépendante du MCP 0.10.0.
 - [x] Ajouter les espaces de travail persistants, chemins absolus, racine système, découverte des volumes fixes et protections des dossiers sensibles.
 - [x] Ajouter le superviseur du tunnel, le redémarrage à la demande, le redémarrage automatique après panne et la surveillance du code statique.
@@ -21,6 +22,14 @@ Construire un MCP personnel central, indépendant des applications qu'il adminis
 - [ ] Actualiser l'inventaire des outils dans la page ChatGPT et renommer l'application en Nabouna-MCP.
 - [ ] Installer la tâche Windows de démarrage automatique après validation du raccordement.
 
+## Agent et découverte des capacités
+
+- [ ] Concevoir un catalogue de capacités MCP consultable progressivement par domaine, avec cas d'usage et workflows.
+- [ ] Améliorer les descriptions des outils pour exposer prérequis, effets, permissions, risques et résultats.
+- [ ] Ajouter des ressources et prompts MCP qui expliquent comment choisir et enchaîner les outils, sans charger tout le manuel dans chaque échange.
+- [ ] Vérifier la découverte et l'usage des capacités avec plusieurs clients/agents MCP, pas seulement ChatGPT.
+- [ ] Documenter les 85 outils existants dans un catalogue utilisateur complet, organisé par domaine.
+
 ## Accès multi-projets et Windows
 
 - [x] Ajouter un workingDirectory absolu aux commandes Git, PowerShell, npm, Deno, Wrangler, Supabase et Playwright ; résoudre les CLI locales Wrangler, Supabase et Playwright.
@@ -28,9 +37,16 @@ Construire un MCP personnel central, indépendant des applications qu'il adminis
 - [ ] Ajouter les opérations Windows : logiciels, fonctionnalités, services, tâches planifiées, périphériques et diagnostics.
 - [x] Ajouter le socle d’inventaire du registre Windows, le statut winget, la liste des paquets, la recherche et la consultation des métadonnées en lecture seule (PR #4).
 - [x] Documenter les cinq outils logiciels existants, leurs paramètres, effets, limites et exemples (guide spécialisé).
-- [ ] Documenter les 85 outils existants dans un catalogue utilisateur complet, organisé par domaine.
 - [ ] Ajouter l’installation, la mise à jour et la désinstallation avec identifiant exact, vérification des métadonnées et accord préalable pour tout téléchargement susceptible de dépasser 1 Go.
 - [ ] Ajouter un registre de machines, utilisateurs et appareils connectés.
+
+## Hôte Android permanent — étude
+
+- [ ] Étudier l'hébergement d'un agent Nabouna léger sur Redmi Pad Pro via Termux, avec démarrage au boot et supervision.
+- [ ] Définir les fonctions propres à Android (fichiers autorisés, shell Termux, état système, réseau, stockage) et celles qui restent sur Windows.
+- [ ] Définir un transport privé authentifié entre la tablette, le PC Windows lorsqu'il est allumé et les agents distants.
+- [ ] Évaluer la fiabilité H24 : restrictions HyperOS, économie d'énergie, veille, température, alimentation et santé de batterie.
+- [ ] Vérifier si le serveur web de développement peut tourner sur la tablette ; conserver la CI et le déploiement de production sur les infrastructures prévues, sans transformer la tablette en hébergeur public par défaut.
 
 ## Reconstruction du poste
 
