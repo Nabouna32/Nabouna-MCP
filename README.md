@@ -66,7 +66,7 @@ npm run test:inventory
 npm audit --audit-level=high
 ```
 
-La CI GitHub Actions exécute les tests d'intégration sur un runner Windows propre. Le test d'inventaire vérifie les 40 outils statiques, la découverte des modules et l'invocation à la demande. Les parcours dépendant du PC réel, de son navigateur, de ses logiciels ou de ses authentifications restent à valider sur cette machine.
+La CI GitHub Actions exécute le test déterministe d'inventaire sur un runner Windows propre : 40 outils statiques, découverte des modules, récupération des schémas et invocation à la demande. `npm run test:mcp` est la suite d'intégration complète à lancer sur le PC réel ; elle vérifie notamment les navigateurs installés, GitHub CLI authentifié, les outils de développement et les processus. Les parcours dépendant du PC réel restent à valider sur cette machine.
 
 ## Connecteurs externes
 
