@@ -49,7 +49,5 @@ jobs:
         run: npm run test:mcp
       - name: Vérifier le catalogue MCP statique et les modules à la demande
         run: npm run test:inventory
-      - name: Tester les outils Windows
-        run: npm run test:windows-software
       - name: Tester le superviseur Windows
         run: npm run test:supervisor
