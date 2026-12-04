@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
 - **Version :** 3.1
-- **Mis à jour le :** 2026-12-04 22:29:09 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 22:51:12 (Europe/Paris)
 
 ## Objectif
 
@@ -36,12 +36,15 @@ GitHub, Supabase et Cloudflare restent accessibles par leurs connecteurs dédié
 - [x] Restaurer `wait_process`, les états explicites et les journaux stdout/stderr séparés perdus lors de la reprise du serveur.
 - [x] Restaurer le paramètre `workingDirectory` de `run_powershell` pour cibler directement un dossier du workspace.
 - [x] Isoler les clés de contrôle du tunnel du processus MCP avec un point d'entrée qui les retire avant le chargement des outils.
-- [x] Charger explicitement le profil tunnel depuis `%APPDATA%\\tunnel-client`, transmettre son dossier à tunnel-client et demander la clé masquée lorsqu'elle n'est pas déjà présente.
-- [x] Vérifier le profil local `nabouna-mcp` sans modifier l'ancien profil ; le port santé 8081 reste occupé tant que l'ancien tunnel tourne.
-- [ ] Basculer le tunnel vers le dépôt indépendant et confirmer la version 0.15.0 ainsi que les 41 outils depuis ChatGPT Web.
+- [x] Charger explicitement le profil tunnel depuis `%APPDATA%\tunnel-client`, transmettre son dossier à tunnel-client et demander la clé masquée lorsqu'elle n'est pas déjà présente.
+- [x] Vérifier le profil local `nabouna-mcp` sans modifier l'ancien profil ; après bascule, le port santé 8081 répond `ready`.
+
 - [x] Supprimer les modules et tests spécialisés Windows ainsi que l'ancien registre multi-racines devenus orphelins.
-- [ ] Vérifier la CI Windows sur le SHA de la PR.
-- [ ] Effectuer les validations réelles depuis le PC et le client ChatGPT Web avant tout basculement du tunnel.
+- [x] Vérifier la CI Windows sur le SHA exact de la PR et sur le commit fusionné dans `main`.
+- [x] Basculer le profil tunnel local `nabouna-mcp` vers le dépôt indépendant et vérifier depuis ChatGPT Web : serveur 0.15.0, workspace `C:\dev\projects\Nabouna-MCP`, 41 capacités et `/readyz` à `ready`.
+- [x] Vérifier que `CONTROL_PLANE_API_KEY` et `OPENAI_API_KEY` sont absentes de l'environnement du serveur MCP.
+- [x] Réenregistrer les workspaces `namesia`, `orbis-dev-kit` et `system` (`C:\`) dans le registre du nouveau serveur, en conservant `nabouna-mcp` comme workspace actif.
+- [ ] Rafraîchir la connexion ChatGPT `Namesia_Local` pour exposer `wait_process`, présent côté serveur mais absent de la liste d'outils de cette session.
 
 ## Architecture technique
 
@@ -59,7 +62,7 @@ Le catalogue statique reste volontairement compact. Les opérations avancées ne
 
 ### Espaces de travail
 
-Le registre est stocké hors du dépôt dans `%LOCALAPPDATA%\\Nabouna-MCP\\mcp-workspaces.json` sous Windows ou `~/.config/Nabouna-MCP/mcp-workspaces.json` sous Linux.
+Le registre est stocké hors du dépôt dans `%LOCALAPPDATA%\Nabouna-MCP\mcp-workspaces.json` sous Windows ou `~/.config/Nabouna-MCP/mcp-workspaces.json` sous Linux.
 
 Les outils `workspace_list`, `workspace_add`, `workspace_select` et `workspace_remove` permettent de gérer les projets. L'ajout d'un workspace enregistre un chemin existant ; il ne copie, ne déplace ni ne supprime ses fichiers.
 

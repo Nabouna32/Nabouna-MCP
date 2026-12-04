@@ -1,7 +1,7 @@
 # Nabouna-MCP
 
 - **Version :** 2.1
-- **Mis à jour le :** 2026-12-04 22:29:09 (Europe/Paris)
+- **Mis à jour le :** 2026-12-04 22:51:12 (Europe/Paris)
 
 Serveur MCP local généraliste, utilisable depuis ChatGPT Web pour agir sur les projets et l'environnement de développement de la machine hôte.
 
@@ -21,7 +21,7 @@ Cette architecture évite de transmettre des centaines de définitions d'outils 
 
 ## Espaces de travail
 
-Le registre persistant est stocké hors du dépôt, dans `%LOCALAPPDATA%\\Nabouna-MCP\\mcp-workspaces.json` sous Windows ou `~/.config/Nabouna-MCP/mcp-workspaces.json` sous Linux.
+Le registre persistant est stocké hors du dépôt, dans `%LOCALAPPDATA%\Nabouna-MCP\mcp-workspaces.json` sous Windows ou `~/.config/Nabouna-MCP/mcp-workspaces.json` sous Linux.
 
 - `workspace_list` : liste les projets enregistrés et le projet actif.
 - `workspace_add` : ajoute un dossier existant comme projet.
@@ -51,7 +51,7 @@ npx playwright install chromium webkit
 npm start
 ```
 
-`npm start` utilise le lanceur local et le superviseur du tunnel. Le profil doit exister dans `%APPDATA%\\tunnel-client\\nabouna-mcp.yaml` et lancer `scripts/run-nabouna-mcp.ps1`, qui appelle le point d'entrée sécurisé `scripts/run-nabouna-mcp.mjs`. Le lanceur demande la clé du tunnel de manière masquée si `CONTROL_PLANE_API_KEY` n'est pas déjà définie dans la session ; il ne l'enregistre pas sur disque. Le profil YAML reste local et n'est pas commité ; la clé n'y est jamais stockée, seule la référence `env:CONTROL_PLANE_API_KEY` y figure pour l'authentification.
+`npm start` utilise le lanceur local et le superviseur du tunnel. Le profil doit exister dans `%APPDATA%\tunnel-client\nabouna-mcp.yaml` et lancer `scripts/run-nabouna-mcp.ps1`, qui appelle le point d'entrée sécurisé `scripts/run-nabouna-mcp.mjs`. Le lanceur demande la clé du tunnel de manière masquée si `CONTROL_PLANE_API_KEY` n'est pas déjà définie dans la session ; il ne l'enregistre pas sur disque. Le profil YAML reste local et n'est pas commité ; la clé n'y est jamais stockée, seule la référence `env:CONTROL_PLANE_API_KEY` y figure pour l'authentification.
 
 ```powershell
 npm run mcp
@@ -59,7 +59,7 @@ npm run mcp
 
 Cette commande démarre uniquement le serveur en transport stdio ; elle ne démarre pas le tunnel.
 
-Le PC doit être allumé, la session Windows ouverte et le serveur local démarré pour que les outils locaux soient disponibles. Un dépôt GitHub ne maintient pas la machine allumée.
+Le PC doit être allumé, la session Windows ouverte et le serveur local démarré pour que les outils locaux soient disponibles. Un dépôt GitHub ne maintient pas la machine allumée. Après une mise à jour qui modifie les outils statiques, rafraîchir la connexion MCP dans ChatGPT pour recharger la liste des outils ; le redémarrage du tunnel seul ne garantit pas la mise à jour du schéma côté client.
 
 ## Tests et validation
 
