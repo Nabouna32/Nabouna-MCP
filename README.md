@@ -1,6 +1,6 @@
 # Nabouna-MCP
 
-- **Version :** 1.6
+- **Version :** 1.7
 - **Mis à jour le :** 2026-12-04 09:09:00 (Europe/Paris)
 
 Serveur MCP personnel pour Windows, les projets locaux et les outils de développement. Le serveur fonctionne localement et le tunnel expose son transport MCP à ChatGPT.
@@ -92,6 +92,10 @@ Les cinq outils logiciels actuellement livrés sont **en lecture seule** :
 Le registre ne détecte pas nécessairement les applications portables ou les logiciels sans entrée de désinstallation. La taille déclarée est indicative. Les résultats winget conservent leur sortie brute. Aucun outil ne permet encore d'installer, de mettre à jour ou de désinstaller un logiciel.
 
 **Guide détaillé :** [Comprendre et utiliser les outils de logiciels Windows](docs/WINDOWS-SOFTWARE.md). Il décrit chaque outil, ses paramètres, les informations retournées, ses limites et des exemples de demandes.
+
+## Catalogue complet des outils
+
+Les 85 outils couvrent plusieurs domaines : fichiers et espaces de travail, commandes et processus, Git et GitHub, navigateurs, diagnostics, modules MCP dynamiques, supervision et gestion Windows. Le guide logiciel ci-dessus ne documente que les cinq outils logiciels actuellement disponibles. **Le catalogue utilisateur complet, avec une fiche simple pour chaque outil, reste à construire** ; il sera ajouté par domaine sans prétendre que les outils non documentés sont déjà expliqués.
 
 ## Reconstruction du poste
 
