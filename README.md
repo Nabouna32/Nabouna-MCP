@@ -1,7 +1,7 @@
 # Nabouna-MCP
 
-- **Version :** 1.8
-- **Mis à jour le :** 2026-12-04 09:20:00 (Europe/Paris)
+- **Version :** 1.9
+- **Mis à jour le :** 2026-12-04 10:05:40 (Europe/Paris)
 
 Serveur MCP personnel pour Windows, les projets locaux et les outils de développement. Le serveur fonctionne localement et le tunnel expose son transport MCP à ChatGPT.
 
@@ -11,13 +11,19 @@ Nabouna-MCP est distribué sous licence [MIT](LICENSE). Cette licence concerne l
 
 ## Architecture
 
-- scripts/nabouna-mcp.mjs : serveur MCP et outils natifs.
-- scripts/nabouna-mcp-tools/ : modules d'outils fichiers, navigateur, diagnostics et gestion dynamique.
-- scripts/workspace-registry.mjs : espaces de travail persistants et résolution multi-racines.
-- scripts/supervisor.mjs : superviseur du tunnel, redémarrage après panne ou demande, surveillance du code.
-- scripts/restart-control.mjs : canal de contrôle et état du superviseur.
-- scripts/start-nabouna-tunnel.ps1 : lanceur Windows et superviseur.
-- scripts/run-nabouna-mcp.ps1 : démarre le processus MCP avec le contrôle de redémarrage activé.
+Ce dépôt héberge le nœud MCP Windows. La décision d'architecture cible est un MCP par machine ou environnement d'exécution réellement indépendant : Windows dispose d'un MCP généraliste pour ses projets et outils locaux ; Android disposera d'un MCP distinct adapté à ses capacités. Les projets (Namesia, Kodi, OpenRbis, etc.) restent des espaces de travail et profils de ce nœud Windows, pas des MCP séparés par défaut. Les services externes conservent leurs connecteurs ou API adaptés.
+
+Un registre commun de capacités pourra décrire les machines, leur disponibilité et leurs fonctions. Il servira à la découverte et à l'orientation, sans devenir un proxy obligatoire des opérations. Le routage automatique entre plusieurs serveurs dépend du client MCP et reste à valider.
+
+Architecture technique actuelle du nœud Windows :
+
+- `scripts/nabouna-mcp.mjs` : serveur MCP et outils natifs.
+- `scripts/nabouna-mcp-tools/` : modules d'outils fichiers, navigateur, diagnostics et gestion dynamique.
+- `scripts/workspace-registry.mjs` : espaces de travail persistants et résolution multi-racines.
+- `scripts/supervisor.mjs` : superviseur du tunnel, redémarrage après panne ou demande, surveillance du code.
+- `scripts/restart-control.mjs` : canal de contrôle et état du superviseur.
+- `scripts/start-nabouna-tunnel.ps1` : lanceur Windows et superviseur.
+- `scripts/run-nabouna-mcp.ps1` : démarre le processus MCP avec le contrôle de redémarrage activé.
 
 ## État actuel
 
@@ -31,14 +37,14 @@ Le PC doit être allumé, la session Windows ouverte et le serveur local démarr
 
 Les chemins relatifs sont résolus depuis le dépôt Nabouna-MCP. Les outils fichiers acceptent aussi des chemins absolus situés dans un espace autorisé.
 
-Au premier démarrage, deux racines sont créées : le dépôt Nabouna-MCP et le disque système Windows. workspace_discover_drives découvre et ajoute les autres volumes fixes. Les volumes amovibles et les lecteurs réseau doivent être ajoutés explicitement avec workspace_add_root. Un volume fixe momentanément absent reste enregistré et apparaît avec available: false ; il ne bloque pas le démarrage du serveur.
+Au premier démarrage, deux racines sont créées : le dépôt Nabouna-MCP et le disque système Windows. `workspace_discover_drives` découvre et ajoute les autres volumes fixes. Les volumes amovibles et les lecteurs réseau doivent être ajoutés explicitement avec `workspace_add_root`. Un volume fixe momentanément absent reste enregistré et apparaît avec `available: false` ; il ne bloque pas le démarrage du serveur.
 
-- workspace_list_roots affiche les racines autorisées.
-- workspace_add_root ajoute un dossier ou volume absolu.
-- workspace_remove_root retire une racine sans supprimer ses données.
-- workspace_discover_drives découvre les volumes fixes présents.
+- `workspace_list_roots` affiche les racines autorisées.
+- `workspace_add_root` ajoute un dossier ou volume absolu.
+- `workspace_remove_root` retire une racine sans supprimer ses données.
+- `workspace_discover_drives` découvre les volumes fixes présents.
 
-Les liens symboliques qui sortent des racines sont refusés. Les dossiers d'identifiants, profils de navigateur, clés privées, fichiers .env, secrets Git et fichiers d'authentification connus sont protégés. Les commandes PowerShell restent libres et héritent des permissions du compte Windows : elles ne sont pas confinées aux racines des outils fichiers.
+Les liens symboliques qui sortent des racines sont refusés. Les dossiers d'identifiants, profils de navigateur, clés privées, fichiers `.env`, secrets Git et fichiers d'authentification connus sont protégés. Les commandes PowerShell restent libres et héritent des permissions du compte Windows : elles ne sont pas confinées aux racines des outils fichiers.
 
 ## Installation et démarrage
 
@@ -50,7 +56,7 @@ npx playwright install chromium webkit
 npm start
 ```
 
-npm start lance le superviseur et le profil tunnel nabouna-mcp. Le profil et ses identifiants sont conservés dans %APPDATA%\tunnel-client, jamais dans Git.
+`npm start` lance le superviseur et le profil tunnel `nabouna-mcp`. Le profil et ses identifiants sont conservés dans `%APPDATA%\\tunnel-client`, jamais dans Git.
 
 Pour lancer le serveur seul en mode développement, sans tunnel ni superviseur :
 
@@ -60,15 +66,15 @@ npm run mcp
 
 ## Supervision et actualisation des outils
 
-Le superviseur redémarre le tunnel après une sortie inattendue, avec temporisation progressive. Il surveille les fichiers du cœur et planifie un redémarrage après une modification. server_restart déclenche le même mécanisme à la demande.
+Le superviseur redémarre le tunnel après une sortie inattendue, avec temporisation progressive. Il surveille les fichiers du cœur et planifie un redémarrage après une modification. `server_restart` déclenche le même mécanisme à la demande.
 
-- server_status expose l'état du processus et du superviseur.
-- server_refresh_tools envoie la notification MCP standard notifications/tools/list_changed.
+- `server_status` expose l'état du processus et du superviseur.
+- `server_refresh_tools` envoie la notification MCP standard `notifications/tools/list_changed`.
 - Les modules dynamiques notifient déjà le client lorsqu'ils sont ajoutés, modifiés ou supprimés.
 
 La page ChatGPT de l'application MCP propose aussi le bouton **Actualiser les outils**. Il recharge l'inventaire depuis le serveur ; il est possible de le déclencher avec l'automatisation Windows après reconnexion.
 
-server_install_autostart installe une tâche Windows à l'ouverture de session ; server_autostart_status et server_remove_autostart permettent de la gérer. Cette tâche n'est installée qu'après validation du raccordement au nouveau profil.
+`server_install_autostart` installe une tâche Windows à l'ouverture de session ; `server_autostart_status` et `server_remove_autostart` permettent de la gérer. Cette tâche n'est installée qu'après validation du raccordement au nouveau profil.
 
 ## Tests et CI
 
@@ -81,17 +87,17 @@ npm audit --audit-level=high
 
 GitHub Actions rejoue les contrôles sur un runner Windows propre : installation reproductible, audit des dépendances, navigateurs Playwright, syntaxe JavaScript et PowerShell, intégration MCP multi-projets, outils Windows et superviseur. Le résultat CI du SHA exact reste obligatoire avant fusion.
 
-Les commandes Git, PowerShell, npm, Deno, Wrangler, Supabase et Playwright acceptent un workingDirectory absolu. Wrangler, Supabase et Playwright privilégient la version installée dans le projet ciblé ; la version embarquée par Nabouna-MCP est utilisée et signalée si le projet ne possède pas ce paquet.
+Les commandes Git, PowerShell, npm, Deno, Wrangler, Supabase et Playwright acceptent un `workingDirectory` absolu. Wrangler, Supabase et Playwright privilégient la version installée dans le projet ciblé ; la version embarquée par Nabouna-MCP est utilisée et signalée si le projet ne possède pas ce paquet.
 
 ## Inventaire des logiciels Windows
 
 Les cinq outils logiciels actuellement livrés sont **en lecture seule** :
 
-- windows_list_installed_software : inventorie les entrées de désinstallation du registre Windows.
-- windows_package_manager_status : vérifie si winget est accessible.
-- windows_list_winget_packages : liste les paquets reconnus par winget.
-- windows_search_software : recherche un paquet dans une source winget.
-- windows_show_software : consulte les métadonnées d'un identifiant exact.
+- `windows_list_installed_software` : inventorie les entrées de désinstallation du registre Windows.
+- `windows_package_manager_status` : vérifie si winget est accessible.
+- `windows_list_winget_packages` : liste les paquets reconnus par winget.
+- `windows_search_software` : recherche un paquet dans une source winget.
+- `windows_show_software` : consulte les métadonnées d'un identifiant exact.
 
 Le registre ne détecte pas nécessairement les applications portables ou les logiciels sans entrée de désinstallation. La taille déclarée est indicative. Les résultats winget conservent leur sortie brute. Aucun outil ne permet encore d'installer, de mettre à jour ou de désinstaller un logiciel.
 
