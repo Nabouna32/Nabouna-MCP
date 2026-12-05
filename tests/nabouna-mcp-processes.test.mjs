@@ -131,3 +131,56 @@ test("le MCP suit les processus, attend leur fin et conserve des journaux sépar
     await rm(configRoot, { recursive: true, force: true });
   }
 });
+
+test("le MCP restaure une session terminée et ses journaux après redémarrage", async () => {
+  const configRoot = await mkdtemp(path.join(tmpdir(), "nabouna-mcp-process-restart-test-"));
+  let client;
+
+  async function connect() {
+    const nextClient = new Client({ name: "nabouna-mcp-process-restart-test", version: "1.0.0" });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [path.resolve("scripts/nabouna-mcp.mjs")],
+      cwd: process.cwd(),
+      env: { ...process.env, LOCALAPPDATA: configRoot, HOME: configRoot },
+    });
+    await nextClient.connect(transport);
+    return nextClient;
+  }
+
+  try {
+    client = await connect();
+    const started = await client.callTool({
+      name: "start_process",
+      arguments: {
+        executable: process.execPath,
+        arguments: ["-e", "process.stdout.write('restart-persisted-output')"],
+        workingDirectory: ".",
+      },
+    });
+    assert.ok(!started.isError);
+    const id = started.structuredContent.id;
+    const completed = await client.callTool({ name: "wait_process", arguments: { id } });
+    assert.ok(!completed.isError);
+    assert.equal(completed.structuredContent.state, "succeeded");
+
+    await client.close();
+    client = await connect();
+
+    const listed = await client.callTool({ name: "list_processes", arguments: {} });
+    assert.ok(!listed.isError);
+    const sessions = JSON.parse(listed.content[0].text);
+    assert.equal(sessions.find((session) => session.id === id).state, "succeeded");
+
+    const output = await client.callTool({ name: "read_process_output", arguments: { id } });
+    assert.ok(!output.isError);
+    assert.match(output.structuredContent.stdout, /restart-persisted-output/);
+
+    const forgotten = await client.callTool({ name: "forget_process", arguments: { id } });
+    assert.ok(!forgotten.isError);
+    assert.equal(forgotten.structuredContent.forgotten, true);
+  } finally {
+    if (client) await client.close();
+    await rm(configRoot, { recursive: true, force: true });
+  }
+});

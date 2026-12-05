@@ -1,7 +1,7 @@
 # Feuille de route — Nabouna-MCP
 
-- **Version :** 3.1
-- **Mis à jour le :** 2026-12-04 23:28:15 (Europe/Paris)
+- **Version :** 3.2
+- **Mis à jour le :** 2026-12-05 09:33:39 (Europe/Paris)
 
 ## Objectif
 
@@ -9,7 +9,7 @@ Fournir un serveur MCP local unique, simple à utiliser depuis ChatGPT Web, qui 
 
 ## Décision d'architecture
 
-**Le MCP Namesia 0.14.0 devient la base de référence de Nabouna-MCP.** Le serveur historique spécifique à Namesia n'est plus une architecture à maintenir en parallèle. Le dépôt Nabouna-MCP porte le serveur générique et son évolution. La version actuelle du serveur est **0.15.0**.
+**Le MCP Namesia 0.14.0 devient la base de référence de Nabouna-MCP.** Le serveur historique spécifique à Namesia n'est plus une architecture à maintenir en parallèle. Le dépôt Nabouna-MCP porte le serveur générique et son évolution. La version actuelle du serveur est **0.16.0**.
 
 La reprise est volontairement fidèle à l'architecture livrée dans Namesia :
 
@@ -45,7 +45,8 @@ GitHub, Supabase et Cloudflare restent accessibles par leurs connecteurs dédié
 - [x] Basculer le profil tunnel local `nabouna-mcp` vers le dépôt indépendant et vérifier depuis ChatGPT Web : serveur 0.15.0, workspace `C:\dev\projects\Nabouna-MCP`, 41 capacités et `/readyz` à `ready`.
 - [x] Vérifier que `CONTROL_PLANE_API_KEY` et `OPENAI_API_KEY` sont absentes de l'environnement du serveur MCP.
 - [x] Réenregistrer les workspaces `namesia`, `orbis-dev-kit` et `system` (`C:\`) dans le registre du nouveau serveur, en conservant `nabouna-mcp` comme workspace actif.
-- [ ] Rafraîchir la connexion ChatGPT `Namesia_Local` pour exposer `wait_process`, présent côté serveur mais absent de la liste d'outils de cette session.
+- [x] Persister les métadonnées et journaux des sessions de processus, restaurer les tâches terminées et marquer `interrupted` celles dont le suivi actif a été perdu au redémarrage.
+- [x] Rafraîchir la connexion ChatGPT `Namesia_Local` : `wait_process` est maintenant exposé dans la liste d'outils de cette session.
 
 ## Architecture technique
 
@@ -69,9 +70,9 @@ Les outils `workspace_list`, `workspace_add`, `workspace_select` et `workspace_r
 
 ### Commandes et tâches longues
 
-Le serveur conserve les commandes PowerShell et les outils de développement du MCP Namesia. `run_powershell` accepte un `workingDirectory` relatif au workspace actif, comme les autres commandes de développement. Les processus persistants servent aux compilations et serveurs qui dépassent la durée d'un appel MCP. Le cycle de vie expose les états `starting`, `running`, `finalizing`, `succeeded`, `failed` et `cancelled`, avec `wait_process`, les journaux combinés et séparés stdout/stderr, ainsi qu'un arrêt qui attend la confirmation de fin. L'agent ne doit jamais annoncer un succès sans résultat exploitable.
+Le serveur conserve les commandes PowerShell et les outils de développement du MCP Namesia. `run_powershell` accepte un `workingDirectory` relatif au workspace actif, comme les autres commandes de développement. Les processus persistants servent aux compilations et serveurs qui dépassent la durée d'un appel MCP. Le cycle de vie expose les états `starting`, `running`, `finalizing`, `succeeded`, `failed`, `cancelled` et `interrupted`, avec `wait_process`, les journaux combinés et séparés stdout/stderr, ainsi qu'un arrêt qui attend la confirmation de fin. L'agent ne doit jamais annoncer un succès sans résultat exploitable.
 
-Les sessions de processus sont actuellement en mémoire : leur continuité après redémarrage du serveur n'est pas garantie. La persistance des tâches et de leurs journaux reste le prochain axe d'amélioration.
+Les métadonnées des sessions et leurs journaux sont persistés sous `%LOCALAPPDATA%\Nabouna-MCP\processes` sous Windows. Les sessions terminées sont restaurées avec leur état ; les sessions actives au moment du redémarrage deviennent `interrupted`. Le MCP ne se rattache pas aux processus Windows après redémarrage : l'état réel et la possibilité d'arrêt doivent être vérifiés séparément.
 
 ## Tests
 
@@ -84,7 +85,7 @@ Les validations attendues (CI Windows et intégration locale) sont :
 5. Gestion des modules personnalisés et rejet des arguments invalides (intégration locale).
 6. Parcours navigateur Playwright, captures, téléchargements et diagnostics (intégration locale).
 7. Exécution de commandes et suivi des processus (intégration locale).
-8. Test du cycle de vie des processus courts et persistants (CI).
+8. Test du cycle de vie des processus, de la persistance des sessions et de la restauration après redémarrage (CI).
 9. Isolation des clés de contrôle du tunnel avant l'exposition des outils (CI).
 10. Audit des dépendances, syntaxe JavaScript/PowerShell et superviseur (CI).
 
@@ -105,7 +106,7 @@ Aucun résultat n'est considéré comme validé avant la conclusion GitHub Actio
 
 Priorités techniques, sans modifier la base avant d'avoir une CI verte :
 
-1. **Fiabilité des tâches longues :** rendre les sessions et journaux récupérables après une reconnexion et une relance du serveur, avec une stratégie explicite pour les processus encore actifs.
+1. **Fiabilité des tâches longues :** démontrer sur le PC réel la persistance après redémarrage et définir une stratégie de vérification des processus encore actifs, sans prétendre se rattacher à leur flux.
 2. **Qualité du catalogue :** descriptions orientées intention, schémas stricts, exemples et erreurs explicites pour chaque opération.
 3. **Mesure de charge :** suivre le nombre d'outils statiques, le volume JSON, les tokens estimés, la latence de découverte et la précision d'invocation.
 4. **Échelle :** éprouver le catalogue avec plusieurs centaines d'opérations simulées sans gonfler `tools/list`.

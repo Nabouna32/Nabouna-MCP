@@ -1,6 +1,6 @@
 {
   "name": "nabouna-mcp",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "license": "MIT",
   "description": "Serveur MCP local multi-projets, catalogue dynamique et exécution des outils",
@@ -15,7 +15,7 @@
     "supervisor": "node scripts/supervisor.mjs",
     "test:supervisor": "node scripts/test-supervisor.mjs",
     "test:inventory": "node --test tests/nabouna-mcp-inventory.test.mjs",
-    "test:processes": "node --test tests/nabouna-mcp-processes.test.mjs",
+    "test:processes": "node --test tests/nabouna-mcp-processes.test.mjs tests/nabouna-mcp-process-store.test.mjs",
     "test:security": "node --test tests/nabouna-mcp-security.test.mjs"
   },
   "dependencies": {

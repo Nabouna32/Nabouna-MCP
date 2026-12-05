@@ -93,7 +93,7 @@ try {
   record(`Découverte des ${expectedTools.length} outils MCP`);
 
   const serverInfo = await call("server_info");
-  assert.ok(serverInfo.content[0].text.includes('"version": "0.15.0"'));
+  assert.ok(serverInfo.content[0].text.includes('"version": "0.16.0"'));
   await call("workspace_select", { name: "nabouna-mcp" });
   const temporaryWorkspace = path.resolve("scripts/.nabouna-mcp-workspace-test");
   await mkdir(temporaryWorkspace, { recursive: true });
