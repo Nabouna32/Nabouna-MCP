@@ -1,13 +1,13 @@
 # Nabouna-MCP
 
-- **Version :** 2.1
-- **Mis à jour le :** 2026-12-04 23:28:15 (Europe/Paris)
+- **Version :** 2.2
+- **Mis à jour le :** 2026-12-05 09:33:39 (Europe/Paris)
 
 Serveur MCP local généraliste, utilisable depuis ChatGPT Web pour agir sur les projets et l'environnement de développement de la machine hôte.
 
 ## Architecture de référence
 
-Le serveur reprend la base **Nabouna-MCP 0.14.0**, portée depuis le MCP Namesia après les PR [#534](https://github.com/Nabouna32/Namesia/pull/534), [#536](https://github.com/Nabouna32/Namesia/pull/536), [#538](https://github.com/Nabouna32/Namesia/pull/538) et [#540](https://github.com/Nabouna32/Namesia/pull/540), puis l'enrichit en **version 0.15.0** dans le dépôt indépendant.
+Le serveur reprend la base **Nabouna-MCP 0.14.0**, portée depuis le MCP Namesia après les PR [#534](https://github.com/Nabouna32/Namesia/pull/534), [#536](https://github.com/Nabouna32/Namesia/pull/536), [#538](https://github.com/Nabouna32/Namesia/pull/538) et [#540](https://github.com/Nabouna32/Namesia/pull/540), puis l'enrichit en **version 0.16.0** dans le dépôt indépendant.
 
 - `scripts/run-nabouna-mcp.mjs` : point d'entrée stdio qui retire les clés du tunnel de l'environnement avant de charger le serveur.
 - `scripts/nabouna-mcp.mjs` : cœur MCP, fichiers, commandes, PowerShell, Git, processus et outils de développement.
@@ -34,7 +34,7 @@ Les chemins relatifs sont résolus depuis le workspace actif. Ajouter un projet 
 
 - **Fichiers :** exploration, lecture, écriture, création, déplacement et suppression, avec lecture ciblée et checkpoints.
 - **Commandes :** PowerShell avec dossier de travail sélectionnable, commandes système, Git, GitHub CLI, npm, Deno, Wrangler, Supabase et Playwright.
-- **Processus :** démarrage et attente des tâches longues, états explicites, journaux stdout/stderr séparés, arrêt confirmé et récupération des résultats. Les sessions restent en mémoire et ne survivent pas au redémarrage du serveur ; voir le [guide détaillé](docs/PROCESS-MANAGEMENT.md).
+- **Processus :** démarrage et attente des tâches longues, états explicites, journaux stdout/stderr séparés, arrêt confirmé et récupération des résultats. Les métadonnées des sessions et leurs journaux sont conservés hors du dépôt dans `%LOCALAPPDATA%\Nabouna-MCP\processes` sous Windows. Après un redémarrage, les sessions précédemment actives sont restaurées avec l'état `interrupted` : leurs journaux restent consultables, mais le MCP ne se rattache pas au processus Windows et ne prétend pas connaître son état réel. Voir le [guide détaillé](docs/PROCESS-MANAGEMENT.md).
 - **Navigateur :** Chromium et WebKit via Playwright, onglets, interactions, captures, console, réseau, téléchargements et audits d'accessibilité.
 - **Diagnostics :** normalisation des rapports TypeScript, ESLint, SARIF, JUnit, Playwright et JSON.
 - **Modules :** découverte et exécution à la demande, plus gestion des modules personnalisés.

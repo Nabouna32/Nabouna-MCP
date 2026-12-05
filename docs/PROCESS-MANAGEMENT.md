@@ -1,7 +1,7 @@
 # Guide des commandes et processus locaux
 
-- **Version :** 2.1
-- **Mis à jour le :** 2026-12-04 22:29:09 (Europe/Paris)
+- **Version :** 2.2
+- **Mis à jour le :** 2026-12-05 09:33:39 (Europe/Paris)
 
 Nabouna-MCP permet à l'agent de lancer des commandes, de suivre les tâches longues et de récupérer leurs résultats directement. Le propriétaire n'a pas à recopier les commandes ni les journaux lorsque le MCP peut les consulter.
 
@@ -65,7 +65,8 @@ Aucune entrée. Retourne les processus démarrés par cette instance de Nabouna-
 - `finalizing` : processus terminé, journaux en cours de finalisation ;
 - `succeeded` : processus terminé avec le code 0 et sans erreur de journal ;
 - `failed` : erreur de lancement, code non nul, signal inattendu ou erreur de journal ;
-- `cancelled` : arrêt demandé et confirmé.
+- `cancelled` : arrêt demandé et confirmé ;
+- `interrupted` : le serveur a redémarré et a perdu le suivi direct du processus. Son état réel doit être vérifié séparément.
 
 Le champ `running` vaut vrai uniquement pour les états `starting` et `running`.
 
@@ -105,7 +106,7 @@ Sur Windows, l'outil demande l'arrêt de l'arbre de processus avec `taskkill.exe
 Entrée :
 - `id` (obligatoire) : identifiant du processus.
 
-Supprime la session de la liste et ses trois journaux temporaires. Un processus actif ne peut pas être oublié ; il faut d'abord l'arrêter ou attendre sa fin.
+Supprime la session de la liste, son fichier de métadonnées persistant et ses trois journaux. Un processus actif ne peut pas être oublié ; il faut d'abord l'arrêter ou attendre sa fin. Une session `interrupted` peut être oubliée après vérification de la situation réelle du processus.
 
 ## Parcours conseillé pour une compilation
 
@@ -120,15 +121,13 @@ Supprime la session de la liste et ses trois journaux temporaires. Un processus 
 
 L'agent doit récupérer lui-même les journaux et les artefacts lorsque les outils le permettent. Le propriétaire n'a pas à retransmettre les sorties.
 
-## Limites actuelles à connaître
+## Persistance et limites après redémarrage
 
-- Les sessions de processus sont conservées dans la mémoire de l'instance MCP. Si le serveur MCP redémarre, leur inventaire et leurs identifiants de session ne sont pas restaurés.
-- Les journaux sont écrits dans le répertoire temporaire du système. Ils ne constituent pas une archive durable et peuvent être supprimés par le système.
-- Les processus suivis ne disposent pas encore d'une reprise de supervision après redémarrage du serveur MCP.
-- Le champ `output` est un journal combiné ; pour distinguer précisément les flux, utiliser `stdout` et `stderr`.
-- Les commandes longues lancées avec `run_powershell` ou `run_command` restent synchrones. Pour une tâche longue, utiliser `start_process`.
+Les métadonnées des sessions et les trois journaux sont conservés hors du dépôt : `%LOCALAPPDATA%\Nabouna-MCP\processes` sous Windows, ou `$XDG_STATE_HOME/Nabouna-MCP/processes` (à défaut `~/.local/state/Nabouna-MCP/processes`) sous Linux. Les arguments de commande et les variables d'environnement ne sont pas enregistrés dans les métadonnées.
 
-Ces limites sont explicites : Nabouna-MCP ne doit jamais prétendre qu'une tâche est suivie ou terminée si son état n'est plus vérifiable.
+Après redémarrage, les sessions terminées conservent leur état et leurs journaux. Les sessions qui étaient `starting`, `running` ou `finalizing` deviennent `interrupted` : l'identifiant et les journaux sont restaurés, mais le MCP ne se rattache pas au processus Windows et ne peut pas confirmer s'il tourne encore, s'il s'est terminé ou s'il a été arrêté. Vérifier le PID et l'état réel du processus avant toute décision ou suppression.
+
+Cette persistance restaure l'historique et les résultats, pas la supervision active ni la capacité à arrêter un processus après redémarrage. Le champ `output` reste un journal combiné ; pour distinguer précisément les flux, utiliser `stdout` et `stderr`. Les commandes longues lancées avec `run_powershell` ou `run_command` restent synchrones : utiliser `start_process` pour les tâches longues.
 
 ## Sécurité
 

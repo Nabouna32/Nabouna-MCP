@@ -4,7 +4,7 @@ import { createWriteStream } from "node:fs";
 import { finished } from "node:stream/promises";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { getProcessStoreDirectory, persistProcessSession, removePersistedProcessSession, restoreProcessSessions } from "./nabouna-mcp-internal/process-store.mjs";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ import { registerTools as registerWorkspaceTools } from "./nabouna-mcp-tools/wor
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const INITIAL_WORKSPACE_ROOT = await realpath(path.resolve(SCRIPT_DIRECTORY, ".."));
 let WORKSPACE_ROOT = INITIAL_WORKSPACE_ROOT;
-const SERVER_VERSION = "0.15.0";
+const SERVER_VERSION = "0.16.0";
 const registeredToolNames = new Set();
 
 const EXCLUDED_DIRECTORIES = new Set([
@@ -29,15 +29,23 @@ const EXCLUDED_DIRECTORIES = new Set([
   "test-results",
 ]);
 
-const PROCESS_LOG_DIRECTORY = path.join(tmpdir(), "nabouna-mcp-processes");
+const PROCESS_LOG_DIRECTORY = getProcessStoreDirectory();
 const NPM_CLI_PATH = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
 const processSessions = new Map();
+
+function persistProcessSessionState(session) {
+  const operation = session.persistence.then(() =>
+    persistProcessSession(PROCESS_LOG_DIRECTORY, session),
+  );
+  session.persistence = operation;
+  return operation;
+}
 
 function processSessionSnapshot(session) {
   return {
     id: session.id,
     executable: session.executable,
-    arguments: session.arguments,
+    arguments: session.arguments ?? [],
     workingDirectory: session.cwd === session.workspaceRoot ? "." : path.relative(session.workspaceRoot, session.cwd),
     pid: session.pid,
     logAvailable: true,
@@ -57,7 +65,7 @@ function isProcessActive(session) {
 }
 
 function isProcessComplete(session) {
-  return session.state === "succeeded" || session.state === "failed" || session.state === "cancelled";
+  return session.state === "succeeded" || session.state === "failed" || session.state === "cancelled" || session.state === "interrupted";
 }
 
 function releaseProcessStopRequest(session) {
@@ -65,6 +73,9 @@ function releaseProcessStopRequest(session) {
   if (session.state === "starting" && session.spawnedAt !== null) session.state = "running";
 }
 await mkdir(PROCESS_LOG_DIRECTORY, { recursive: true });
+for (const session of await restoreProcessSessions(PROCESS_LOG_DIRECTORY)) {
+  processSessions.set(session.id, session);
+}
 
 function isInsideWorkspace(candidate) {
   const relative = path.relative(WORKSPACE_ROOT, candidate);
@@ -841,20 +852,6 @@ server.registerTool(
     const stdoutLogPath = path.join(PROCESS_LOG_DIRECTORY, `${id}.stdout.log`);
     const stderrLogPath = path.join(PROCESS_LOG_DIRECTORY, `${id}.stderr.log`);
     await Promise.all([writeFile(logPath, ""), writeFile(stdoutLogPath, ""), writeFile(stderrLogPath, "")]);
-    const child = spawn(executable, commandArguments, {
-      cwd,
-      env: environment === undefined ? process.env : { ...process.env, ...environment },
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    const logStream = createWriteStream(logPath, { flags: "a" });
-    const stdoutLogStream = createWriteStream(stdoutLogPath, { flags: "a" });
-    const stderrLogStream = createWriteStream(stderrLogPath, { flags: "a" });
-    child.stdout.pipe(stdoutLogStream);
-    child.stdout.pipe(logStream, { end: false });
-    child.stderr.pipe(stderrLogStream);
-    child.stderr.pipe(logStream, { end: false });
-
     let resolveCompletion;
     const completion = new Promise((resolve) => {
       resolveCompletion = resolve;
@@ -865,12 +862,13 @@ server.registerTool(
       arguments: commandArguments,
       cwd,
       workspaceRoot: WORKSPACE_ROOT,
-      pid: child.pid,
-      child,
+      pid: null,
+      child: null,
       logPath,
       stdoutLogPath,
       stderrLogPath,
       completion,
+      persistence: Promise.resolve(),
       startedAt: new Date().toISOString(),
       spawnedAt: null,
       finishedAt: null,
@@ -882,6 +880,38 @@ server.registerTool(
       stopConfirmed: false,
     };
     processSessions.set(id, session);
+    try {
+      await persistProcessSessionState(session);
+    } catch (error) {
+      processSessions.delete(id);
+      throw error;
+    }
+
+    let child;
+    try {
+      child = spawn(executable, commandArguments, {
+        cwd,
+        env: environment === undefined ? process.env : { ...process.env, ...environment },
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) {
+      session.error = error.message;
+      session.finishedAt = new Date().toISOString();
+      session.state = "failed";
+      await persistProcessSessionState(session);
+      resolveCompletion(processSessionSnapshot(session));
+      return structuredTextResult(processSessionSnapshot(session));
+    }
+    session.child = child;
+    session.pid = child.pid;
+    const logStream = createWriteStream(logPath, { flags: "a" });
+    const stdoutLogStream = createWriteStream(stdoutLogPath, { flags: "a" });
+    const stderrLogStream = createWriteStream(stderrLogPath, { flags: "a" });
+    child.stdout.pipe(stdoutLogStream);
+    child.stdout.pipe(logStream, { end: false });
+    child.stderr.pipe(stderrLogStream);
+    child.stderr.pipe(logStream, { end: false });
 
     for (const stream of [logStream, stdoutLogStream, stderrLogStream]) {
       stream.on("error", (error) => {
@@ -891,17 +921,26 @@ server.registerTool(
     child.once("spawn", () => {
       session.spawnedAt = new Date().toISOString();
       if (!session.stopRequested) session.state = "running";
+      void persistProcessSessionState(session).catch((error) => {
+        session.error = error.message;
+      });
     });
     child.once("error", (error) => {
       session.error = error.message;
+      void persistProcessSessionState(session).catch((persistError) => {
+        session.error = `${session.error}; ${persistError.message}`;
+      });
     });
     child.once("close", (code, signal) => {
       session.exitCode = code;
       session.signal = signal;
       session.finishedAt = new Date().toISOString();
       session.state = "finalizing";
+      void persistProcessSessionState(session).catch((error) => {
+        session.error = error.message;
+      });
       logStream.end();
-      void Promise.allSettled([finished(logStream), finished(stdoutLogStream), finished(stderrLogStream)]).then((results) => {
+      void Promise.allSettled([finished(logStream), finished(stdoutLogStream), finished(stderrLogStream)]).then(async (results) => {
         const failedStream = results.find((result) => result.status === "rejected");
         if (failedStream !== undefined) {
           session.error = failedStream.reason instanceof Error ? failedStream.reason.message : String(failedStream.reason);
@@ -909,6 +948,12 @@ server.registerTool(
         if (session.stopConfirmed) session.state = "cancelled";
         else if (session.error !== null || signal !== null || code !== 0) session.state = "failed";
         else session.state = "succeeded";
+        try {
+          await persistProcessSessionState(session);
+        } catch (error) {
+          session.error = error.message;
+          session.state = "failed";
+        }
         resolveCompletion(processSessionSnapshot(session));
       });
     });
@@ -995,6 +1040,7 @@ server.registerTool(
     if (session.state === "finalizing") {
       const finalState = await session.completion;
       if (session.stopConfirmed && finalState.state !== "cancelled") session.state = "cancelled";
+      await persistProcessSessionState(session);
       const currentState = processSessionSnapshot(session);
       return structuredTextResult({ ...currentState, stopped: session.stopConfirmed && currentState.state === "cancelled" });
     }
@@ -1004,6 +1050,7 @@ server.registerTool(
       const result = await runExecutable("taskkill.exe", ["/PID", String(session.pid), "/T", "/F"]);
       if (result.exitCode !== 0) {
         releaseProcessStopRequest(session);
+        await persistProcessSessionState(session);
         if (session.state === "finalizing" || isProcessComplete(session)) {
           const finalState = await session.completion;
           return structuredTextResult({ ...finalState, stopped: false });
@@ -1023,6 +1070,7 @@ server.registerTool(
     }
     const finalState = await session.completion;
     if (session.stopConfirmed && finalState.state !== "cancelled") session.state = "cancelled";
+    await persistProcessSessionState(session);
     const currentState = processSessionSnapshot(session);
     return structuredTextResult({ ...currentState, stopped: session.stopConfirmed && currentState.state === "cancelled" });
   },
@@ -1042,10 +1090,11 @@ server.registerTool(
     if (isProcessActive(session)) throw new Error("Le processus tourne encore ; arrête-le avant de supprimer sa session.");
     if (session.state === "finalizing") await session.completion;
     await Promise.all([
-      rm(session.logPath, { force: false }),
-      rm(session.stdoutLogPath, { force: false }),
-      rm(session.stderrLogPath, { force: false }),
+      rm(session.logPath, { force: true }),
+      rm(session.stdoutLogPath, { force: true }),
+      rm(session.stderrLogPath, { force: true }),
     ]);
+    await removePersistedProcessSession(PROCESS_LOG_DIRECTORY, id);
     processSessions.delete(id);
     return structuredTextResult({ id, forgotten: true });
   },
